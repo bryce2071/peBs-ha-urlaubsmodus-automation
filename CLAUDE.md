@@ -50,6 +50,10 @@
 - Auswerten geht vor, während und bis 60 Tage nach der Reise, solange keine neue geplant ist (dann sind die Häkchen weg).
 - **`vorlauf`** (Tage) an einem Packlisten-Punkt: gelber Hinweis, wenn die Abfahrt näher ist.
 
+- **Ab 1.2.1 `monate`** (Liste 1–12) an einem Packlisten-Punkt: erscheint nur, wenn die Reise in einen dieser Monate fällt
+  (Winterausrüstung). Die Frage vor der Abfahrt verlangt immer Wetter, Maut, Fahrzeiten und späte Hotelankunft – Wunsch des
+  Nutzers, solche Hinweise bei jeder Reise zu bekommen. Allgemeines gehört fest in die Packliste, Einmaliges in „nur diese Reise“.
+
 ## Nächster Schritt: Integration
 
 - Helfer und Automationen nach `custom_components/` übernehmen, Entitäten über die Einrichtung wählen lassen.

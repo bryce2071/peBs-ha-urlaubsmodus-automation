@@ -9,7 +9,7 @@
 import { PebsPosition, PebsAktualisieren, PebsLeeren, pebsStand } from "./peBs-urlaubsmodus-bausteine.js?v=1.2.0";
 import { PebsWeitergeben } from "./peBs-urlaubsmodus-weitergeben.js?v=1.2.0";
 import { CSS } from "./peBs-urlaubsmodus-stil.js?v=1.2.0";
-const VERSION = "1.2.0";
+const VERSION = "1.2.1";
 const QUELLE = "peBs Urlaubsmodus";
 const ADAC = "https://www.adac.de/reise-freizeit/ratgeber/reisetipps/maut-europa/";
 const LAENDER = {
@@ -263,10 +263,10 @@ class PebsUrlaubsmodus extends HTMLElement {
       const bis = tage(new Date(), a), dauer = tage(a, r) + 1;
       for (const l of this.text("laender").split(",").filter((x) => LAENDER[x] && x !== "DE")) {
         const [f, n, art, link, extra] = LAENDER[l];
-        const at = l === "AT" ? `Die 10-Tages-Vignette gilt beim Online-Kauf sofort, Jahres- und 2-Monats-Vignette erst nach 18 Tagen${bis < 18 ? " – dafür ist es online zu spät" : ""}.${dauer > 10 ? ` Ihr seid ${dauer} Tage weg: Für die Rückfahrt braucht ihr eventuell eine zweite.` : ""}` : "";
+        const at = l === "AT" ? `Die 10-Tages-Vignette gilt beim Online-Kauf sofort, Jahres- und 2-Monats-Vignette erst nach 18 Tagen${bis < 18 ? " – dafür ist es online zu spät" : ""}.${dauer > 10 ? ` Ihr seid ${dauer} Tage weg: Für die Rückfahrt braucht ihr eventuell eine zweite.` : ""} Einige Strecken kosten zusätzlich, zum Beispiel A9 (Bosruck- und Gleinalmtunnel), A10, A11, A13 und S16.` : "";
         reise.push({ k: "v" + l, t: `${f} ${n}: ${art === "v" ? "Vignette kaufen" : art === "s" ? "Maut nach Strecke vorbereiten" : "Maut für Brücken und Tunnel prüfen"}`, u: [art === "v" && auto ? `Für das Kennzeichen vom ${auto}.` : "", at, extra].filter(Boolean).join(" "), link, linkText: l === "AT" ? "Offizieller Shop der ASFINAG" : "Regeln beim ADAC" });
       }
-      reise.push({ k: "au", t: `${auto || "Auto"}: ${auto === "MG" ? "laden" : "tanken"}, Reifendruck, Wischwasser, Warnwesten` });
+      reise.push({ k: "au", t: `${auto || "Auto"}: ${auto === "MG" ? "laden" : "tanken"}, Reifendruck, Wischwasser${c.packliste ? "" : ", Warnwesten"}` });
     }
     if (!c.packliste) reise.push({ k: "pa", t: "Ausweise, Führerschein, Krankenkarten, Ladekabel" });
     if (c.mg && auto !== "MG") {
@@ -289,7 +289,9 @@ class PebsUrlaubsmodus extends HTMLElement {
   /* Packliste: Bereiche aus der Kartenkonfiguration, dazu eigene Punkte. */
   packen(a, r) {
     const dauer = tage(a, r) + 1, fuell = (s) => String(s || "").replaceAll("{tage}", dauer);
-    const g = (this.c.packliste || []).map((b) => ({ id: b.id, n: b.name, i: b.icon || "🧳", p: (b.punkte || []).map((p) => {
+    // Punkte mit „monate“ (z. B. Winterausrüstung) erscheinen nur, wenn die Reise in einen dieser Monate fällt
+    const monate = []; for (let d = new Date(a.getFullYear(), a.getMonth(), 1); d <= r && monate.length < 12; d.setMonth(d.getMonth() + 1)) monate.push(d.getMonth() + 1);
+    const g = (this.c.packliste || []).map((b) => ({ id: b.id, n: b.name, i: b.icon || "🧳", p: (b.punkte || []).filter((p) => !p.monate || monate.some((m) => p.monate.includes(m))).map((p) => {
       const w = p.live ? this.st(p.live.entity)?.attributes?.[p.live.attribut] : null, nur = p.live?.nur ? new RegExp(p.live.nur, "i") : null;
       return { k: p.k, q: "eingepackt", t: fuell(p.t), u: fuell(p.u), frei: p.frei, live: [...(p.vorlauf && tage(new Date(), a) >= 0 && tage(new Date(), a) < p.vorlauf ? [{ f: "gelb", x: `Abfahrt ${wann(a, new Date())}, das ist knapp: gleich dort anrufen, falls ihr sie braucht` }] : []), ...[].concat(w || []).filter((x) => !nur || nur.test(x)).map((x) => ({ f: "gelb", x: String(x) }))] };
     }) }));
@@ -341,7 +343,7 @@ class PebsUrlaubsmodus extends HTMLElement {
       <p><b>Packliste (neu in 1.1):</b> alles zum Mitnehmen, auch die Diabetes-Sachen. Mengenangaben richten sich nach der Reisedauer.</p>
       <p><b>Hinzufügen (neu in 1.1):</b> unter jedem Bereich. „Für jede Reise“ bleibt gespeichert und steht beim nächsten Urlaub wieder da, „Nur diese Reise“ verschwindet dann. Löschen mit dem ✕ rechts.</p>
       <p><b>Reiseplan (neu in 1.2):</b> unter „Reise ändern“ mit „+ Zwischenziel“ beliebig viele Orte eintragen, je mit Ankunft, Weiterfahrt und Notiz. Mit Datum sortiert sich der Plan oben von selbst. Unterwegs ist der Ort markiert, an dem ihr laut Plan gerade seid.</p>
-      <p><b>Auswertung durch Claude (neu in 1.2):</b> Der Knopf übergibt alles an den peBs Assistenten, Claude antwortet nach ein paar Minuten direkt darunter. Vorher sagt er, was noch fehlt, nach der Rückkehr, was beim nächsten Urlaub besser geht. Vorschläge für die Packliste übernehmt ihr einzeln mit einem Tipp, von allein wird nichts geändert. Auswerten geht bis 60 Tage nach der Rückkehr, danach oder mit einer neuen Reise sind die Häkchen weg.</p>
+      <p><b>Auswertung durch Claude (neu in 1.2):</b> Der Knopf übergibt alles an den peBs Assistenten, Claude antwortet nach ein paar Minuten direkt darunter. Vorher sagt er, was noch fehlt, und sieht jedes Mal auch nach Wetter, Maut, Fahrzeiten und später Ankunft im Hotel, nach der Rückkehr, was beim nächsten Urlaub besser geht. Vorschläge für die Packliste übernehmt ihr einzeln mit einem Tipp, von allein wird nichts geändert. Auswerten geht bis 60 Tage nach der Rückkehr, danach oder mit einer neuen Reise sind die Häkchen weg.</p>
       <p><b>Dazulernen:</b> Nach der Rückkehr könnt ihr eintragen, was gefehlt hat. Eure Punkte liegen in der To-do-Liste „peBs Urlaub Eigene Punkte“, dort wird auch gezählt, auf wie vielen Reisen sie abgehakt wurden.</p>
       <p><b>Batterien:</b> Der Verbrauch der letzten drei Wochen wird bis zur Rückkehr weitergerechnet. Unter ${this.c.batterie_grenze || 20} % kommt das Gerät auf die Checkliste.</p>
       <p><b>Termine:</b> aus den Familienkalendern, dazu die Abfuhrtermine. Tägliche Erinnerungen und die Reise selbst bleiben weg.</p>
@@ -452,7 +454,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     try {
       const e = this.eintrag(), format = "Schreib Vorschläge für die Packliste danach je in eine eigene Zeile, genau so: „NEU (Bereich): Punkt“ oder „WEG: Punkt“. WEG nur für eigene Punkte, wörtlich wie im Text. Höchstens 8 solche Zeilen, keine, wenn nichts nötig ist.";
       const text = vorbei ? `Werte unsere ganze Reise für den nächsten Urlaub aus: Was hat gefehlt, was war überflüssig, hat im Haus alles geklappt (Heizung, Haustür, Fenster, Batterien) und was sollten wir beim nächsten Mal anders planen? ${format}`
-        : `Prüfe unsere Reiseplanung vor der Abfahrt: Was fehlt noch auf den Listen, passt der Reiseplan zeitlich, was ist am dringendsten? ${format}`;
+        : `Prüfe unsere Reiseplanung vor der Abfahrt: Was fehlt noch auf den Listen, passt der Reiseplan zeitlich, was ist am dringendsten? Sieh dir dazu immer an: aktuelles Wetter an allen Orten und was wir deshalb brauchen (auch am Auto), Maut und Vignetten samt Tunneln, Fahrzeiten und ob wir einem Hotel eine späte Ankunft melden müssen. ${format}`;
       const x = await this._h.callWS({ type: "call_service", domain: "pebs_assistent", service: "frage", return_response: true, service_data: { herkunft: QUELLE, schluessel: PebsWeitergeben.schluessel(e), titel: e.titel, kontext: this.kontext(a, r, await this.ablauf(a, r)), text, wann: "sofort", pfad: window.location.pathname.slice(0, 300) } });
       if (!x?.response?.ok) throw new Error(x?.response?.fehler || "Keine Antwort vom peBs Assistenten.");
       await PebsWeitergeben.fragenLaden(this, QUELLE, true);
