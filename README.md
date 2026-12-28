@@ -1,0 +1,23 @@
+# peBs Urlaubsmodus
+
+Urlaub in Home Assistant planen: Abfahrt, Rückkehr und Ziel eintragen, Checkliste abhaken, den Rest regelt das Haus.
+
+> **Stand:** Noch keine installierbare Integration. Bisher liegt hier nur die Karte `custom:pebs-urlaubsmodus` (1.0.0).
+> Sie braucht Helfer und Automationen, die noch nicht im Repo sind.
+
+## Was die Karte zeigt
+
+- Abfahrt, Rückkehr, Ziel, Zwischenziele und Länder
+- Checkliste: Haus, Müll, Aquarium, Reise (Vignette und Maut je Land), Batterien, Termine und Lieferungen
+- Heizung im Urlaub mit geschätzter Ersparnis
+- Was während des Urlaubs automatisch passiert, als reine Info
+- Kurze Liste für die Rückkehr
+
+Alle Entitäten, Kalender und Batterien stehen in der Kartenkonfiguration.
+
+## Haftungsausschluss
+
+Privates Hobbyprojekt, kostenlos und ohne Gewähr, Nutzung auf eigene Gefahr. Die zugehörigen Automationen steuern Heizung,
+Warmwasser, Türschloss und Licht. Angaben zu Vignette und Maut vor der Fahrt an offizieller Stelle prüfen.
+
+*Private hobby project, provided free of charge and without warranty. Use at your own risk.*
