@@ -4,12 +4,13 @@ export const losTeil = ({ PebsPosition, datum, esc, uhr, wann }) => ({
   /* Knopf „Wir fahren jetzt los“: Was ein Sensor sicher bestätigt, wird abgehakt. Übrig bleibt, was noch zu tun ist.
      rot = Sensor widerspricht (bei „pruef“ auch dann, wenn schon abgehakt), gelb = Sensor weiß es nicht, sonst nur nicht abgehakt. */
   losStand(a, r, ab) {
-    const farbe = (p, f) => (p.live || []).some((l) => l.f === f), liste = this.gruppen(a, r).flatMap((x) => x.p).filter((p) => !p.frei);
-    const sicher = liste.filter((p) => p.auto && p.live.length && p.live.every((l) => l.f === "gut"));
+    const farbe = (p, f) => (p.live || []).some((l) => l.f === f), alle = this.gruppen(a, r).flatMap((x) => x.p).filter((p) => !p.frei);
+    const liste = alle.filter((p) => !p.batt), batt = alle.filter((p) => p.batt && !ab(p)); // Batterien nur als Hinweis, sie halten niemanden auf
+    const sicher = liste.filter((p) => p.auto && farbe(p, "gut") && !farbe(p, "rot"));
     const rot = liste.filter((p) => farbe(p, "rot") && (p.pruef || !ab(p)));
     const rest = liste.filter((p) => !ab(p) && !rot.includes(p) && !sicher.includes(p));
     const pack = (this.c.packliste ? this.packen(a, r) : []).flatMap((x) => x.p).filter((p) => !p.frei && !ab(p));
-    return { sicher, rot, gelb: rest.filter((p) => farbe(p, "gelb")), offen: rest.filter((p) => !farbe(p, "gelb")), pack };
+    return { sicher, rot, batt, gelb: rest.filter((p) => farbe(p, "gelb")), offen: rest.filter((p) => !farbe(p, "gelb")), pack };
   },
   losHtml(a, r, ab, weg) {
     if (this._los === "fahrt") return `<div class="karte los gut" role="status"><h2>🚗 Gute Fahrt!</h2><p>Der Urlaubsmodus läuft. Was im Haus passiert, steht unten unter „Das passiert automatisch“.</p><div class="knoepfe"><button data-a="los-zu">Schließen</button></div></div>`;
@@ -25,7 +26,8 @@ export const losTeil = ({ PebsPosition, datum, esc, uhr, wann }) => ({
       ${laedt ? `<div class="live gelb">Kalender noch nicht gelesen, Termine und Mülltonnen können fehlen</div>` : ""}
       ${teil("Das stimmt noch nicht", s.rot, rot)}${teil("Bitte selbst nachsehen", s.gelb)}${teil("Noch nicht abgehakt", s.offen)}
       ${s.pack.length ? `<details data-auf="lospack" ${this.auf.has("lospack") ? "open" : ""}><summary><h3>Noch nicht eingepackt <span class="orange">${s.pack.length}</span></h3></summary>${s.pack.map((p) => this.punkt(p, false)).join("")}</details>` : ""}
-      ${s.sicher.length ? `<h3>Geprüft und abgehakt</h3>${s.sicher.map((p) => `<div class="live gut">${esc(p.t)}: ${esc(p.live.map((l) => l.x).join(", "))}</div>`).join("")}` : ""}
+      ${s.sicher.length ? `<h3>Geprüft und abgehakt</h3>${s.sicher.map((p) => p.live.map((l) => `<div class="live ${l.f}">${l.f === "gut" ? `${esc(p.t)}: ` : ""}${esc(l.x)}</div>`).join("")).join("")}` : ""}
+      ${s.batt.length ? `<h3>Nur zur Info: Batterien</h3><p class="leise">Hält euch nicht auf, geht auch nach dem Urlaub.</p>${s.batt.map((p) => `<div class="live gelb">${esc(p.t)}: ${esc(p.live.map((l) => l.x).join(", "))}</div>`).join("")}` : ""}
       ${weg ? "" : `<p class="leise">Geplant ist die Abfahrt ${esc(wann(a, new Date()))} um ${uhr(a)} Uhr. „${n ? "Trotzdem losfahren" : "Losfahren"}“ setzt sie auf jetzt: Heizung und Warmwasser gehen dann gleich herunter. „Schließen“ ändert daran nichts.</p>`}
       ${this._losFehler ? `<div class="fehler" role="alert">${esc(this._losFehler)}</div>` : ""}
       <div class="knoepfe"><button class="${n ? "" : "haupt"}" data-a="los-fahrt">${n ? "Trotzdem losfahren" : "Losfahren"}</button><button data-a="los-zu">Schließen</button></div></div>`;

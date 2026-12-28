@@ -8,9 +8,9 @@
  */
 import { PebsPosition, PebsAktualisieren, PebsLeeren, pebsStand } from "./peBs-urlaubsmodus-bausteine.js?v=1.2.0";
 import { PebsWeitergeben } from "./peBs-urlaubsmodus-weitergeben.js?v=1.2.0";
-import { losTeil } from "./peBs-urlaubsmodus-los.js?v=1.3.0";
+import { losTeil } from "./peBs-urlaubsmodus-los.js?v=1.3.1";
 import { CSS } from "./peBs-urlaubsmodus-stil.js?v=1.3.0";
-const VERSION = "1.3.0";
+const VERSION = "1.3.1";
 const QUELLE = "peBs Urlaubsmodus";
 const ADAC = "https://www.adac.de/reise-freizeit/ratgeber/reisetipps/maut-europa/";
 const LAENDER = {
@@ -241,8 +241,8 @@ class PebsUrlaubsmodus extends HTMLElement {
     g.push({ id: "haus", n: "Haus", i: "🏠", p: [
       { k: "fe", pruef: true, auto: true, t: "Alle Fenster und Terrassentür kontrollieren", live: [
         ...offen.map((f) => ({ f: "rot", x: `${f.name} ist offen` })),
-        ...stumm.map((f) => ({ f: "gelb", x: `${f.name}: Sensor antwortet nicht, selbst nachsehen` })),
-        ...(offen.length ? [] : [{ f: "gut", x: `${fenster.length - stumm.length} Kontakte melden zu` }])] },
+        ...(offen.length || stumm.length === fenster.length ? [] : [{ f: "gut", x: stumm.length ? `Alle bis auf ${stumm.length} sind zu` : `${fenster.length} Kontakte melden zu` }]),
+        ...(stumm.length ? [{ f: "gelb", x: `Nicht prüfbar: ${stumm.map((f) => f.name).join(", ")} (Sensor antwortet nicht)` }] : [])] },
       { k: "ga", pruef: true, auto: true, t: "Garagentor zumachen", live: tor ? [lampe(tor === "closed", "ist zu", "ist nicht zu")] : [] },
       { k: "tu", pruef: true, auto: true, t: "Haustür abschließen", live: schloss ? [lampe(schloss === "locked", "ist abgeschlossen", "ist gerade nicht abgeschlossen")] : [] },
       { k: "he", t: "Herd, Kaffeemaschine und Ladegeräte aus" },
@@ -272,13 +272,13 @@ class PebsUrlaubsmodus extends HTMLElement {
     if (!c.packliste) reise.push({ k: "pa", t: "Ausweise, Führerschein, Krankenkarten, Ladekabel" });
     if (c.mg && auto !== "MG") {
       const ziel = this.n(c.mg.ziel), dach = this.st(c.mg.dach)?.state;
-      reise.push({ k: "mg", pruef: true, t: "MG: angesteckt lassen, Ladeziel auf 80 %", u: "Nach der letzten Fahrt umstellen", live: [
-        ...(Number.isFinite(ziel) ? [lampe(ziel <= 80, `Ladeziel ${zahl(ziel)} %`, `Ladeziel steht auf ${zahl(ziel)} %`)] : []),
+      reise.push({ k: "mg", t: "MG: angesteckt lassen, Ladeziel auf 80 %", u: "Nach der letzten Fahrt umstellen", live: [
+        ...(Number.isFinite(ziel) ? [{ f: ziel <= 80 ? "gut" : "gelb", x: `Ladeziel steht auf ${zahl(ziel)} %` }] : []),
         ...(dach === "on" ? [{ f: "gelb", x: "Schiebedach wird als offen gemeldet, bitte nachsehen" }] : [])] });
     }
     g.push({ id: "reise", n: "Reise", i: "🧳", p: reise });
     const alle = (c.batterien || []).map((b) => this.prognose(b, r)), knapp = alle.filter((x) => x.weg || x.knapp);
-    g.push({ id: "batterien", n: "Batterien", i: "🔋", alle, p: knapp.map((x) => ({ k: kuerzel("a", x.b.entity), t: `${x.b.name}: ${x.b.laden ? "aufladen" : "Batterie wechseln"}`, live: [x.weg ? { f: "gelb", x: "meldet sich nicht, vermutlich leer" } : { f: "rot", x: `jetzt ${zahl(x.jetzt)} %, bei der Rückkehr etwa ${zahl(x.dann)} %` }] })) });
+    g.push({ id: "batterien", n: "Batterien", i: "🔋", alle, p: knapp.map((x) => ({ k: kuerzel("a", x.b.entity), batt: true, t: `${x.b.name}: ${x.b.laden ? "aufladen" : "Batterie wechseln"}`, live: [x.weg ? { f: "gelb", x: "meldet sich nicht, vermutlich leer" } : { f: "rot", x: `jetzt ${zahl(x.jetzt)} %, bei der Rückkehr etwa ${zahl(x.dann)} %` }] })) });
     if (c.kalender) g.push({ id: "termine", n: "Termine und Lieferungen", i: "📅", laedt: !this.termine, p: this.kalenderPunkte(a, r) });
     return this.mitEigenen(g);
   }
@@ -342,7 +342,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     this.setze("hilfe", `<details class="karte" data-auf="hilfe" ${this.auf.has("hilfe") ? "open" : ""}><summary><h2>So funktioniert's</h2></summary>
       <p><b>Planen:</b> Zeiten, Ziel, Zwischenziele und Länder eintragen und speichern. Alles startet von selbst und lässt sich unterwegs ändern. Checkliste, Batterien und Ersparnis werden dann neu gerechnet.</p>
       <p><b>Abhaken:</b> gilt auf allen Geräten. Beim nächsten Urlaub ist alles wieder offen.</p>
-      <p><b>Wir fahren jetzt los (neu in 1.3):</b> Der grüne Knopf prüft Fenster, Garagentor und Haustür und hakt ab, was die Sensoren sicher bestätigen. Stimmt etwas nicht, steht dort „Stopp“ und was noch zu tun ist, auch wenn es schon abgehakt war. Antwortet ein Sensor nicht, seht bitte selbst nach. Darunter steht alles, was auf Checkliste und Packliste noch offen ist. Die Prüfung läuft weiter mit, solange sie offen ist. „Losfahren“ startet den Urlaubsmodus sofort, falls die Abfahrt erst später geplant war. Zurück geht es über „Reise ändern“.</p>
+      <p><b>Wir fahren jetzt los (neu in 1.3):</b> Der grüne Knopf prüft Fenster, Garagentor und Haustür und hakt ab, was die Sensoren sicher bestätigen. Stimmt etwas nicht, steht dort „Stopp“ und was noch zu tun ist, auch wenn es schon abgehakt war. Antwortet ein Fenstersensor nicht (Batterie leer), zählt der Rest trotzdem: „Alle bis auf …“, mit den Namen der Fenster, die nicht geprüft werden konnten. Schwache Batterien stehen nur als Hinweis da und halten euch nicht auf. Darunter steht alles, was auf Checkliste und Packliste noch offen ist. Die Prüfung läuft weiter mit, solange sie offen ist. „Losfahren“ startet den Urlaubsmodus sofort, falls die Abfahrt erst später geplant war. Zurück geht es über „Reise ändern“.</p>
       <p><b>Aktualisieren (neu in 1.1):</b> ruft die Kalender neu ab und prüft Termine, Mülltonnen, Batterien und Ersparnis noch einmal. Von selbst passiert das alle 10 Minuten, solange die Seite offen ist. Fenster, Tür und Garagentor sind immer aktuell.</p>
       <p><b>Packliste (neu in 1.1):</b> alles zum Mitnehmen, auch die Diabetes-Sachen. Mengenangaben richten sich nach der Reisedauer.</p>
       <p><b>Hinzufügen (neu in 1.1):</b> unter jedem Bereich. „Für jede Reise“ bleibt gespeichert und steht beim nächsten Urlaub wieder da, „Nur diese Reise“ verschwindet dann. Löschen mit dem ✕ rechts.</p>

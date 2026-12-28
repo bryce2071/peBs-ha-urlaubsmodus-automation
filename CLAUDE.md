@@ -59,8 +59,10 @@
 
 - Eigene Datei `peBs-urlaubsmodus-los.js` (`losTeil`, an den Prototyp angehängt); bei Änderungen `?v=` in der import-Zeile erhöhen.
 - Merkmale an Punkten in `gruppen()`: `auto` = Sensoren bestätigen den Punkt vollständig (Fenster, Garagentor, Haustür), wird
-  abgehakt, wenn alle `live`-Zeilen „gut“ sind; `pruef` = meldet der Sensor „rot“, zählt der Punkt auch dann, wenn er abgehakt ist.
-- Antwortet ein Sensor nicht (gelb), wird nie von selbst abgehakt, sondern „Bitte selbst nachsehen“ angezeigt.
+  abgehakt, wenn mindestens eine `live`-Zeile „gut“ und keine „rot“ ist; `pruef` = meldet der Sensor „rot“, zählt der Punkt auch dann, wenn er abgehakt ist.
+- Ab 1.3.1 (Wunsch des Nutzers): Fenstersensoren ohne Antwort halten nicht auf. „Alle bis auf n sind zu“ wird abgehakt, die nicht
+  prüfbaren Fenster stehen gelb mit Namen daneben. Antwortet kein einziger, wird nicht abgehakt. Batteriepunkte (`batt`) sind in
+  der Prüfung nur Info und zählen nicht mit. Ein Ladeziel über 80 % ist nur ein gelber Hinweis, kein „Stopp“.
 - Beim Drücken werden Häkchen zurückgenommen, denen ein Sensor widerspricht. Solange die Prüfung offen ist, läuft sie live mit.
 - „Losfahren“ setzt die Abfahrt auf jetzt, wenn sie noch in der Zukunft liegt (damit startet die Automation „Ablauf“), und legt
   das Kürzel `los` in „Erledigt“ ab. Der Knopf ist bis 6 Stunden nach der Abfahrt da, solange `los` fehlt.
