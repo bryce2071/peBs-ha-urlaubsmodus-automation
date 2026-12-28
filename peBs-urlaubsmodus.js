@@ -5,12 +5,14 @@
  * Abgehakt wird in input_texten (Kürzel mit Komma), deshalb gilt es auf allen Geräten.
  * Etappen (Zwischenziele mit Datum) liegen in einer zweiten lokalen To-do-Liste.
  * Eigene Punkte liegen in einer lokalen To-do-Liste und bleiben für die nächste Reise erhalten.
+ * Geänderte und gelöschte feste Punkte liegen in einer dritten To-do-Liste (peBs-urlaubsmodus-aendern.js).
  */
 import { PebsPosition, PebsAktualisieren, PebsLeeren, pebsStand } from "./peBs-urlaubsmodus-bausteine.js?v=1.2.0";
 import { PebsWeitergeben } from "./peBs-urlaubsmodus-weitergeben.js?v=1.2.0";
-import { losTeil } from "./peBs-urlaubsmodus-los.js?v=1.3.1";
-import { CSS } from "./peBs-urlaubsmodus-stil.js?v=1.3.0";
-const VERSION = "1.3.2";
+import { losTeil } from "./peBs-urlaubsmodus-los.js?v=1.4.0";
+import { aendernTeil } from "./peBs-urlaubsmodus-aendern.js?v=1.4.0";
+import { CSS } from "./peBs-urlaubsmodus-stil.js?v=1.4.0";
+const VERSION = "1.4.0";
 const QUELLE = "peBs Urlaubsmodus";
 const ADAC = "https://www.adac.de/reise-freizeit/ratgeber/reisetipps/maut-europa/";
 const LAENDER = {
@@ -36,6 +38,7 @@ const LAENDER = {
   NL: ["🇳🇱", "Niederlande", "b", ADAC],
   BE: ["🇧🇪", "Belgien", "b", ADAC],
 };
+const TIPPFELD = new Set(["punkt", "atext", "azusatz"]);
 const TAG = 86400000, STD = 3600000;
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const zahl = (x, n = 0) => Number(x).toLocaleString("de-DE", { minimumFractionDigits: n, maximumFractionDigits: n });
@@ -72,6 +75,7 @@ class PebsUrlaubsmodus extends HTMLElement {
   abonnieren() {
     this._abos ||= {};
     this.abo("eigene_punkte", (l) => { this.eigene = l.map((x) => this.lesen(x)); });
+    this.abo("angepasst", (l) => { this.angepasst = l.map((x) => this.anpassungLesen(x)); });
     this.abo("etappen", (l) => { this.stopps = l.map((x) => this.etappeLesen(x)); });
   }
   abo(k, ziel) {
@@ -118,21 +122,24 @@ class PebsUrlaubsmodus extends HTMLElement {
     r.addEventListener("input", (ev) => {
       const { et, f } = ev.target.dataset || {};
       if (et !== undefined && this._et?.[et]) this._et[et][f] = ev.target.value; if (ev.target.name === "punkt" && this._np) this._np.text = ev.target.value;
+      if (this._ed && ev.target.name === "atext") this._ed.t = ev.target.value;
+      if (this._ed && ev.target.name === "azusatz") this._ed.u = ev.target.value;
     });
     // Beim Tippen wird nichts neu gezeichnet, sonst schlösse sich die Tastatur. Danach wird es nachgeholt.
-    r.addEventListener("focusout", (ev) => { if (ev.target.name === "punkt") setTimeout(() => this.zeichnen(), 300); });
+    r.addEventListener("focusout", (ev) => { if (TIPPFELD.has(ev.target.name)) setTimeout(() => this.zeichnen(), 300); });
     r.addEventListener("click", (ev) => this.klick(ev));
-    r.addEventListener("submit", (ev) => { ev.preventDefault(); ev.target.dataset.neu ? this.punktSpeichern(false) : this.speichern(); });
+    r.addEventListener("submit", (ev) => { ev.preventDefault(); ev.target.dataset.edit ? this.aendernSpeichern() : ev.target.dataset.neu ? this.punktSpeichern(false) : this.speichern(); });
     r.addEventListener("toggle", (ev) => { const k = ev.target.dataset?.auf; if (k) ev.target.open ? this.auf.add(k) : this.auf.delete(k); }, true);
   }
   setze(t, html) {
     if (this.teile[t] === html) return;
     const el = this.shadowRoot.querySelector(`[data-t="${t}"]`), aktiv = this.shadowRoot.activeElement;
-    if (!this._zwang && aktiv?.name === "punkt" && el.contains(aktiv)) return;
+    if (!this._zwang && TIPPFELD.has(aktiv?.name) && el.contains(aktiv)) return;
     this.teile[t] = html;
     el.innerHTML = html;
     const f = el.querySelector('[name="punkt"]');
     if (f && this._np) { f.value = this._np.text; if (this._np.fokus) { this._np.fokus = false; f.focus({ preventScroll: true }); } }
+    this.aendernFuellen(el);
   }
   neuZeichnen() { this._zwang = true; try { this.zeichnen(); } finally { this._zwang = false; } }
 
@@ -252,7 +259,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     const tonnen = this.tonnen(a);
     g.push({ id: "muell", n: "Müll und Küche", i: "🗑️", p: [
       { k: "im", t: "Biomüll und alle Mülleimer im Haus in die Tonnen leeren", u: tonnen.length ? "Bevor die Tonnen rausgehen" : "" },
-      ...tonnen.map((x) => ({ k: x.k, t: `${x.name} rausstellen`, u: x.vorher ? `Abholung ${wann(x.d, new Date())}, ${kurz(x.d)}: am Abend vorher raus` : `Abholung ${kurz(x.d)}, da seid ihr weg: Nachbarn bitten` })),
+      ...tonnen.map((x) => ({ k: x.k, einmal: true, t: `${x.name} rausstellen`, u: x.vorher ? `Abholung ${wann(x.d, new Date())}, ${kurz(x.d)}: am Abend vorher raus` : `Abholung ${kurz(x.d)}, da seid ihr weg: Nachbarn bitten` })),
       ...(tonnen.length ? [{ k: "tk", t: "Klären, wer die Tonnen wieder reinstellt" }] : []),
       { k: "ku", t: "Kühlschrank durchsehen und Verderbliches rausnehmen" },
     ] });
@@ -278,9 +285,9 @@ class PebsUrlaubsmodus extends HTMLElement {
     }
     g.push({ id: "reise", n: "Reise", i: "🧳", p: reise });
     const alle = (c.batterien || []).map((b) => this.prognose(b, r)), knapp = alle.filter((x) => x.weg || x.knapp);
-    g.push({ id: "batterien", n: "Batterien", i: "🔋", alle, p: knapp.map((x) => ({ k: kuerzel("a", x.b.entity), batt: true, t: `${x.b.name}: ${x.b.laden ? "aufladen" : "Batterie wechseln"}`, live: [x.weg ? { f: "gelb", x: "meldet sich nicht, vermutlich leer" } : { f: "rot", x: `jetzt ${zahl(x.jetzt)} %, bei der Rückkehr etwa ${zahl(x.dann)} %` }] })) });
-    if (c.kalender) g.push({ id: "termine", n: "Termine und Lieferungen", i: "📅", laedt: !this.termine, p: this.kalenderPunkte(a, r) });
-    return this.mitEigenen(g);
+    g.push({ id: "batterien", n: "Batterien", i: "🔋", alle, p: knapp.map((x) => ({ k: kuerzel("a", x.b.entity), batt: true, einmal: true, t: `${x.b.name}: ${x.b.laden ? "aufladen" : "Batterie wechseln"}`, live: [x.weg ? { f: "gelb", x: "meldet sich nicht, vermutlich leer" } : { f: "rot", x: `jetzt ${zahl(x.jetzt)} %, bei der Rückkehr etwa ${zahl(x.dann)} %` }] })) });
+    if (c.kalender) g.push({ id: "termine", n: "Termine und Lieferungen", i: "📅", laedt: !this.termine, p: this.kalenderPunkte(a, r).map((p) => ({ ...p, einmal: true })) });
+    return this.mitEigenen(this.anpassenGruppen(g));
   }
   mitEigenen(g) {
     for (const x of g) x.p.push(...(this.eigene || []).filter((y) => y.g === x.id).map((y) => this.eigen(y)));
@@ -294,9 +301,11 @@ class PebsUrlaubsmodus extends HTMLElement {
     const monate = []; for (let d = new Date(a.getFullYear(), a.getMonth(), 1); d <= r && monate.length < 12; d.setMonth(d.getMonth() + 1)) monate.push(d.getMonth() + 1);
     const g = (this.c.packliste || []).map((b) => ({ id: b.id, n: b.name, i: b.icon || "🧳", p: (b.punkte || []).filter((p) => !p.monate || monate.some((m) => p.monate.includes(m))).map((p) => {
       const w = p.live ? this.st(p.live.entity)?.attributes?.[p.live.attribut] : null, nur = p.live?.nur ? new RegExp(p.live.nur, "i") : null;
-      return { k: p.k, q: "eingepackt", t: fuell(p.t), u: fuell(p.u), frei: p.frei, live: [...(p.vorlauf && tage(new Date(), a) >= 0 && tage(new Date(), a) < p.vorlauf ? [{ f: "gelb", x: `Abfahrt ${wann(a, new Date())}, das ist knapp: gleich dort anrufen, falls ihr sie braucht` }] : []), ...[].concat(w || []).filter((x) => !nur || nur.test(x)).map((x) => ({ f: "gelb", x: String(x) }))] };
+      return { k: p.k, q: "eingepackt", t: p.t, u: p.u, frei: p.frei, live: [...(p.vorlauf && tage(new Date(), a) >= 0 && tage(new Date(), a) < p.vorlauf ? [{ f: "gelb", x: `Abfahrt ${wann(a, new Date())}, das ist knapp: gleich dort anrufen, falls ihr sie braucht` }] : []), ...[].concat(w || []).filter((x) => !nur || nur.test(x)).map((x) => ({ f: "gelb", x: String(x) }))] };
     }) }));
     const da = new Set([...g.map((x) => x.id), "haus", "muell", "aquarium", "reise", "batterien", "termine", "nachher", "vergessen"]);
+    // Erst Änderungen anwenden, dann {tage} einsetzen; rohT/rohU behalten den Platzhalter
+    for (const x of this.anpassenGruppen(g)) x.p = x.p.map((p) => ({ ...p, rohT: p.t, rohU: p.u, tage: [p.t, p.u, p.origT, p.origU].some((s) => s?.includes("{tage}")) ? dauer : 0, t: fuell(p.t), u: fuell(p.u) }));
     this.mitEigenen(g);
     const extra = (n, i, f) => { const p = (this.eigene || []).filter(f).map((y) => this.eigen(y)); if (p.length) g.push({ id: "", n, i, p }); };
     extra("Hat früher gefehlt", "💡", (y) => y.g === "vergessen");
@@ -336,16 +345,17 @@ class PebsUrlaubsmodus extends HTMLElement {
     }
     // Auswerten geht vor, während und noch 60 Tage nach der Reise
     if (a && r && r > a && (an || (jetzt > a && jetzt - r < 60 * TAG))) this.auswertungZeichnen(a, r, this.vorbei(a, r));
-    this.setze("nachher", nachher ? `<div class="karte"><h2>Nach der Rückkehr</h2>${[
+    this.setze("nachher", nachher ? `<div class="karte"><h2>Nach der Rückkehr</h2>${this.anpassen([
       { k: "rw", t: "Heißes Wasser an jeder Dusche und jedem Hahn ein paar Minuten laufen lassen", u: "Vor dem ersten Duschen, bei offenem Fenster. Das Wasser stand tagelang in den Leitungen." },
-      { k: "rt", t: "Mülltonnen reinstellen" }, { k: "rb", t: "Briefkasten leeren, Pakete bei den Nachbarn holen" }, { k: "ra", t: "Aquarium ansehen" }, ...(this.eigene || []).filter((y) => y.g === "nachher").map((y) => this.eigen(y))].map((p) => this.punkt(p, ab(p))).join("")}${this.hinzu("nachher")}</div>` : "");
+      { k: "rt", t: "Mülltonnen reinstellen" }, { k: "rb", t: "Briefkasten leeren, Pakete bei den Nachbarn holen" }, { k: "ra", t: "Aquarium ansehen" }, ...(this.eigene || []).filter((y) => y.g === "nachher").map((y) => this.eigen(y))]).map((p) => this.punkt(p, ab(p))).join("")}${this.hinzu("nachher")}</div>` : "");
     this.setze("hilfe", `<details class="karte" data-auf="hilfe" ${this.auf.has("hilfe") ? "open" : ""}><summary><h2>So funktioniert's</h2></summary>
       <p><b>Planen:</b> Zeiten, Ziel, Zwischenziele und Länder eintragen und speichern. Alles startet von selbst und lässt sich unterwegs ändern. Checkliste, Batterien und Ersparnis werden dann neu gerechnet.</p>
       <p><b>Abhaken:</b> gilt auf allen Geräten. Beim nächsten Urlaub ist alles wieder offen.</p>
       <p><b>Wir fahren jetzt los (neu in 1.3):</b> Der grüne Knopf prüft Fenster, Garagentor und Haustür und hakt ab, was die Sensoren sicher bestätigen. Stimmt etwas nicht, steht dort „Stopp“ und was noch zu tun ist, auch wenn es schon abgehakt war. Antwortet ein Fenstersensor nicht (Batterie leer), zählt der Rest trotzdem: „Alle bis auf …“, mit den Namen der Fenster, die nicht geprüft werden konnten. Schwache Batterien stehen nur als Hinweis da und halten euch nicht auf. Darunter steht alles, was auf Checkliste und Packliste noch offen ist. Die Prüfung läuft weiter mit, solange sie offen ist. „Losfahren“ startet den Urlaubsmodus sofort, falls die Abfahrt erst später geplant war. Zurück geht es über „Reise ändern“.</p>
       <p><b>Aktualisieren (neu in 1.1):</b> ruft die Kalender neu ab und prüft Termine, Mülltonnen, Batterien und Ersparnis noch einmal. Von selbst passiert das alle 10 Minuten, solange die Seite offen ist. Fenster, Tür und Garagentor sind immer aktuell.</p>
       <p><b>Packliste (neu in 1.1):</b> alles zum Mitnehmen, auch die Diabetes-Sachen. Mengenangaben richten sich nach der Reisedauer.</p>
-      <p><b>Hinzufügen (neu in 1.1):</b> unter jedem Bereich. „Für jede Reise“ bleibt gespeichert und steht beim nächsten Urlaub wieder da, „Nur diese Reise“ verschwindet dann. Löschen mit dem ✕ rechts.</p>
+      <p><b>Hinzufügen (neu in 1.1):</b> unter jedem Bereich. „Für jede Reise“ bleibt gespeichert und steht beim nächsten Urlaub wieder da, „Nur diese Reise“ verschwindet dann.</p>
+      <p><b>Ändern und Löschen (neu in 1.4):</b> Der Stift rechts an jedem Punkt öffnet Text und Zusatz zum Ändern, darunter steht „Löschen“. Das geht in der Checkliste, der Packliste und nach der Rückkehr und gilt für jede weitere Reise. Bei Mülltonnen, Terminen und Batterien gilt es nur für diese Reise, weil sie jedes Mal neu berechnet werden. Gelöschtes steht am Ende der Liste unter „Gelöschte Punkte“ und lässt sich zurückholen, Geändertes über „Original zurück“. Nur eigene Punkte sind nach dem Löschen endgültig weg. Farbige Hinweise von Sensoren lassen sich nicht ändern. Steht bei einer Menge die Zahl der Reisetage („7 Tage“), rechnet sie beim nächsten Urlaub weiter mit.</p>
       <p><b>Reiseplan (neu in 1.2):</b> unter „Reise ändern“ mit „+ Zwischenziel“ beliebig viele Orte eintragen, je mit Ankunft, Weiterfahrt und Notiz. Mit Datum sortiert sich der Plan oben von selbst. Unterwegs ist der Ort markiert, an dem ihr laut Plan gerade seid.</p>
       <p><b>Auswertung durch Claude (neu in 1.2):</b> Der Knopf übergibt alles an den peBs Assistenten, Claude antwortet nach ein paar Minuten direkt darunter. Vorher sagt er, was noch fehlt, und sieht jedes Mal auch nach Wetter, Maut, Fahrzeiten und später Ankunft im Hotel, nach der Rückkehr, was beim nächsten Urlaub besser geht. Vorschläge für die Packliste übernehmt ihr einzeln mit einem Tipp, von allein wird nichts geändert. Auswerten geht bis 60 Tage nach der Rückkehr, danach oder mit einer neuen Reise sind die Häkchen weg.</p>
       <p><b>Dazulernen:</b> Nach der Rückkehr könnt ihr eintragen, was gefehlt hat. Eure Punkte liegen in der To-do-Liste „peBs Urlaub Eigene Punkte“, dort wird auch gezählt, auf wie vielen Reisen sie abgehakt wurden.</p>
@@ -373,9 +383,9 @@ class PebsUrlaubsmodus extends HTMLElement {
     return `<details class="karte" data-auf="${id}" ${this.auf.has(id) ? "open" : ""}><summary><h2>${esc(titel)}</h2>${offen ? `<span class="orange">${offen}</span>` : `<span class="fertig">${fertigText}</span>`}</summary>
         <div class="balken"><i style="width:${pflicht.length ? Math.round(100 * (pflicht.length - offen) / pflicht.length) : 0}%"></i></div>
         ${g.map((x) => { const o = x.p.filter((p) => !p.frei && !ab(p)).length; return `<section><h3>${esc(x.i)} ${esc(x.n)}${o ? `<span class="orange">${o}</span>` : ""}</h3>${x.p.map((p) => this.punkt(p, ab(p))).join("")}
-          ${x.laedt ? `<p class="leise">Kalender werden gelesen …</p>` : !x.p.some((p) => !p.uid) && (x.alle || x.id === "termine") ? `<p class="gut">${x.alle ? "Alle Batterien reichen bis zur Rückkehr." : "Nichts gefunden, was in den Urlaub fällt."}</p>` : ""}
+          ${x.laedt ? `<p class="leise">Kalender werden gelesen …</p>` : !x.p.some((p) => !p.uid) && !x.geloescht && (x.alle || x.id === "termine") ? `<p class="gut">${x.alle ? "Alle Batterien reichen bis zur Rückkehr." : "Nichts gefunden, was in den Urlaub fällt."}</p>` : ""}
           ${x.alle ? `<details data-auf="batt" ${this.auf.has("batt") ? "open" : ""}><summary class="klein">Alle ${x.alle.length} Batterien bis zur Rückkehr</summary><table><tr><th>Gerät</th><th>jetzt</th><th>dann etwa</th></tr>${x.alle.slice().sort((p, q) => (p.dann ?? -1) - (q.dann ?? -1)).map((p) => `<tr class="${p.weg || p.knapp ? "knapp" : ""}"><td>${esc(p.b.name)}</td><td>${p.weg ? "–" : zahl(p.jetzt) + " %"}</td><td>${p.weg ? "–" : zahl(p.dann) + " %"}</td></tr>`).join("")}</table></details>` : ""}
-          ${x.id ? this.hinzu(x.id) : ""}</section>`; }).join("")}</details>`;
+          ${x.id ? this.hinzu(x.id) : ""}</section>`; }).join("")}${this.geloeschtHtml(id, tage(datum(this.z("abfahrt")), datum(this.z("rueckkehr"))) + 1)}</details>`;
   }
   /* Knopf „Hinzufügen“ und das Feld dazu, direkt unter dem Bereich */
   hinzu(g) {
@@ -386,16 +396,17 @@ class PebsUrlaubsmodus extends HTMLElement {
       <div class="knoepfe"><button type="submit" class="haupt ${n.laeuft ? "laeuft" : ""}" ${n.laeuft ? "disabled" : ""}>${n.laeuft ? "wird gespeichert …" : "Für jede Reise"}</button><button type="button" data-a="diesmal" ${n.laeuft ? "disabled" : ""}>Nur diese Reise</button><button type="button" data-a="hinzu-zu">Fertig</button></div>
       ${n.fehler ? `<div class="fehler" role="alert">${esc(n.fehler)}</div>` : n.ok ? `<div class="gespeichert" role="status">✓ „${esc(n.ok)}“ gespeichert</div>` : ""}</form>`;
   }
-  punkt(p, x) {
+  /* fest = ohne Stift (Prüfung vor der Abfahrt, dort stünde derselbe Punkt doppelt) */
+  punkt(p, x, fest) {
+    const id = this.punktId(p), stift = fest ? "" : this.stift(p), ok = !fest && this._edOk === id ? `<div class="gespeichert" role="status">✓ Gespeichert</div>` : "";
+    if (!fest && this._ed?.id === id) return this.aendernHtml(this._ed.p);
     if (p.uid) {
-      const weg = this._weg === p.uid;
-      return `<div class="punkt ${x ? "ab" : ""} eigen"><button data-k="own" data-uid="${esc(p.uid)}" role="checkbox" aria-checked="${x}" aria-label="${esc(p.t)}"><i></i></button><div><div class="t" data-k="own" data-uid="${esc(p.uid)}">${esc(p.t)}${p.diesmal ? ` <em>nur diese Reise</em>` : ""}</div></div>
-        <button class="weg-knopf ${weg ? "sicher" : ""}" data-a="entfernen" data-g="${esc(p.uid)}" aria-label="${esc(p.t)} löschen">${weg ? "Löschen?" : "✕"}</button></div>`;
+      return `<div class="punkt ${x ? "ab" : ""} eigen"><button data-k="own" data-uid="${esc(p.uid)}" role="checkbox" aria-checked="${x}" aria-label="${esc(p.t)}"><i></i></button><div><div class="t" data-k="own" data-uid="${esc(p.uid)}">${esc(p.t)}${p.diesmal ? ` <em>nur diese Reise</em>` : ""}</div>${ok}</div>${stift}</div>`;
     }
     const q = p.q ? ` data-q="${p.q}"` : "";
-    return `<div class="punkt ${x ? "ab" : ""}"><button data-k="${p.k}"${q} role="checkbox" aria-checked="${x}" aria-label="${esc(p.t)}"><i></i></button><div><div class="t" data-k="${p.k}"${q}>${esc(p.t)}${p.frei ? ` <em>freiwillig</em>` : ""}</div>
+    return `<div class="punkt ${x ? "ab" : ""} ${stift ? "eigen" : ""}"><button data-k="${p.k}"${q} role="checkbox" aria-checked="${x}" aria-label="${esc(p.t)}"><i></i></button><div><div class="t" data-k="${p.k}"${q}>${esc(p.t)}${p.frei ? ` <em>freiwillig</em>` : ""}</div>${ok}
       ${x ? "" : `${(p.live || []).map((l) => `<div class="live ${l.f}">${esc(l.x)}</div>`).join("")}${p.u ? `<div class="u">${esc(p.u)}</div>` : ""}${p.liste ? `<ul>${p.liste.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}${p.link ? `<a href="${p.link}" target="_blank" rel="noopener">${esc(p.linkText)}</a>` : ""}
-      ${p.hilfe ? `<details data-auf="h${p.k}" ${this.auf.has("h" + p.k) ? "open" : ""}><summary class="klein">Was ist das und wozu?</summary><div class="u">${esc(p.hilfe)}</div></details>` : ""}`}</div></div>`;
+      ${p.hilfe ? `<details data-auf="h${p.k}" ${this.auf.has("h" + p.k) ? "open" : ""}><summary class="klein">Was ist das und wozu?</summary><div class="u">${esc(p.hilfe)}</div></details>` : ""}`}</div>${stift}</div>`;
   }
   /* ---------- Auswerten durch Claude (Dienst frage des peBs Assistenten) ---------- */
   eintrag() { return { id: "auswertung", quelle: QUELLE, titel: `Reise ${this.text("ziel") || ""}`.trim() }; }
@@ -431,10 +442,12 @@ class PebsUrlaubsmodus extends HTMLElement {
     const g = this.n(this.e("heizung"), 18), s = this.sparen(g), c = this.c.ersparnis || {}, strom = (this.heiz?.[c.strom] || []).filter((x) => x.change != null).map((x) => `${kurz(new Date(x.start))} ${zahl(x.change, 1)}`);
     const bat = (this.c.batterien || []).map((b) => this.prognose(b, r)).filter((x) => x.weg || x.knapp).map((x) => `${x.b.name} ${x.weg ? "meldet sich nicht" : zahl(x.jetzt) + " %"}`);
     const eigene = (this.eigene || []).map((y) => `${k(y.t)} [${y.g === "vergessen" ? "hat gefehlt" : y.g}, ${y.diesmal ? "nur diese Reise" : "jede Reise"}, ${y.fertig ? "abgehakt" : "offen"}${y.war ? ", bisher " + y.war : ""}]`);
+    const weg = (this.angepasst || []).filter((x) => x.weg && !x.einmal).map((x) => k(x.t, 45));
     const teile = [
       `Stand: ${z(new Date())}. Abfahrt ${z(a)}, Rückkehr ${z(r)}. Ziel: ${this.text("ziel") || "offen"}. Länder: ${this.text("laender") || "keine"}. Fahrzeug: ${this.text("fahrzeug") || "offen"}.`,
       pl.length ? `Reiseplan: ${pl.join("; ")}` : "",
       `Eigene Punkte: ${eigene.join("; ") || "keine"}`,
+      weg.length ? k(`Bewusst gelöscht, nicht wieder vorschlagen: ${weg.join("; ")}`, 400) : "",
       ablauf ? `Im Haus passiert: ${ablauf}` : "",
       `Heizung: Raum-Soll im Urlaub ${zahl(g, 1)} °C${s ? `, geschätzte Ersparnis ${zahl(s.euro)} €` : ""}. Heizstrom je Tag in kWh: ${strom.join(", ") || "unbekannt"}`,
       `Batterien knapp: ${bat.join("; ") || "keine"}`,
@@ -522,7 +535,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     if (a === "los-fahrt") return this.losFahren();
     if (a === "los-zu") { this._los = ""; return this.zeichnen(); }
     if (a === "aktualisieren") return this.aktualisieren(el);
-    if (a === "hinzu") { this._np = { g: el.dataset.g, text: "", fokus: true }; return this.neuZeichnen(); }
+    if (a === "hinzu") { this._ed = null; this._np = { g: el.dataset.g, text: "", fokus: true }; return this.neuZeichnen(); }
     if (a === "hinzu-zu") { this._np = null; return this.neuZeichnen(); }
     if (a === "etappe-neu") { this._et.push({ ort: "", an: "", ab: "", notiz: "" }); return this.etappenZeichnen(this._et.length - 1); }
     if (a === "etappe-weg") { this._et.splice(+el.dataset.g, 1); return this.etappenZeichnen(); }
@@ -530,13 +543,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     if (a === "auswerten") return this.auswerten();
     if (a === "vorschlag") return this.vorschlagUebernehmen(+el.dataset.g);
     if (a === "diesmal") return this.punktSpeichern(true);
-    if (a === "entfernen") {
-      const uid = el.dataset.g;
-      clearTimeout(this._wegUhr);
-      if (this._weg !== uid) { this._weg = uid; this._wegUhr = setTimeout(() => { this._weg = null; this.zeichnen(); }, 5000); return this.zeichnen(); }
-      this._weg = null;
-      return this.dienst("todo", "remove_item", { entity_id: this.e("eigene_punkte"), item: [uid] });
-    }
+    if (a && this.aendernKlick(a, el.dataset.g)) return;
     if (a === "planen" || a === "aendern") { this.formular(a === "planen"); return; }
     if (a === "abbrechen") { this._form = false; this.setze("form", ""); this.zeichnen(); return; }
     if (a === "beenden") {
@@ -564,6 +571,9 @@ class PebsUrlaubsmodus extends HTMLElement {
   }
   /* Neue Reise: eigene Punkte wieder öffnen, einmalige löschen. „Bisher“ hält fest, was je Reise abgehakt war. */
   async neueReise() {
+    // Änderungen an Mülltonnen, Terminen und Batterien galten nur für die alte Reise
+    const alt = (this.angepasst || []).filter((x) => x.einmal).map((x) => x.uid);
+    if (alt.length) await this.dienst("todo", "remove_item", { entity_id: this.e("angepasst"), item: alt });
     const id = this.e("eigene_punkte");
     if (!this.st(id)) return;
     const liste = this.eigene || [], einmal = liste.filter((y) => y.diesmal).map((y) => y.uid);
@@ -660,7 +670,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     } catch (e) { fehler.textContent = "Speichern hat nicht geklappt: " + (e?.message || e); knopf.disabled = false; knopf.classList.remove("laeuft"); knopf.textContent = "Noch einmal versuchen"; }
   }
 }
-Object.assign(PebsUrlaubsmodus.prototype, losTeil({ PebsPosition, datum, esc, uhr, wann }));
+Object.assign(PebsUrlaubsmodus.prototype, losTeil({ PebsPosition, datum, esc, uhr, wann }), aendernTeil({ esc }));
 if (!customElements.get("pebs-urlaubsmodus")) customElements.define("pebs-urlaubsmodus", PebsUrlaubsmodus);
 window.customCards = window.customCards || [];
 window.customCards.push({ type: "pebs-urlaubsmodus", name: "peBs Urlaubsmodus", description: "Urlaub planen: Checkliste, Automatik, Heizung mit Ersparnis" });

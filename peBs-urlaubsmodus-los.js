@@ -18,14 +18,14 @@ export const losTeil = ({ PebsPosition, datum, esc, uhr, wann }) => ({
     const s = this.losStand(a, r, ab), n = s.rot.length + s.gelb.length + s.offen.length + s.pack.length;
     this.losAbhaken(s, ab);
     // Bei schon Abgehaktem, dem der Sensor widerspricht, bleibt der Hinweis stehen
-    const rot = (p) => (ab(p) ? `<div class="punkt"><button data-k="${p.k}" role="checkbox" aria-checked="true" aria-label="${esc(p.t)}"><i></i></button><div><div class="t">${esc(p.t)}</div>${p.live.map((l) => `<div class="live ${l.f}">${esc(l.x)}</div>`).join("")}<div class="u">Ist abgehakt, stimmt aber nicht.</div></div></div>` : this.punkt(p, false));
-    const teil = (titel, l, f = (p) => this.punkt(p, false)) => (l.length ? `<h3>${titel} <span class="orange">${l.length}</span></h3>${l.map(f).join("")}` : "");
+    const rot = (p) => (ab(p) ? `<div class="punkt"><button data-k="${p.k}" role="checkbox" aria-checked="true" aria-label="${esc(p.t)}"><i></i></button><div><div class="t">${esc(p.t)}</div>${p.live.map((l) => `<div class="live ${l.f}">${esc(l.x)}</div>`).join("")}<div class="u">Ist abgehakt, stimmt aber nicht.</div></div></div>` : this.punkt(p, false, true));
+    const teil = (titel, l, f = (p) => this.punkt(p, false, true)) => (l.length ? `<h3>${titel} <span class="orange">${l.length}</span></h3>${l.map((p) => f(p)).join("")}` : "");
     const laedt = this.c.kalender && !this.termine;
     return `<div class="karte los ${s.rot.length ? "rot" : n ? "gelb" : "gut"}"><h2>${s.rot.length ? "🛑 Stopp! Geht noch mal zurück" : n ? "✋ Moment, da fehlt noch etwas" : "✅ Alles erledigt, ihr könnt los"}</h2>
       ${n ? `<p>${n === 1 ? "Ein Punkt ist" : `${n} Punkte sind`} noch offen. Hier abhaken, dann verschwinden sie.</p>` : ""}
       ${laedt ? `<div class="live gelb">Kalender noch nicht gelesen, Termine und Mülltonnen können fehlen</div>` : ""}
       ${teil("Das stimmt noch nicht", s.rot, rot)}${teil("Bitte selbst nachsehen", s.gelb)}${teil("Noch nicht abgehakt", s.offen)}
-      ${s.pack.length ? `<details data-auf="lospack" ${this.auf.has("lospack") ? "open" : ""}><summary><h3>Noch nicht eingepackt <span class="orange">${s.pack.length}</span></h3></summary>${s.pack.map((p) => this.punkt(p, false)).join("")}</details>` : ""}
+      ${s.pack.length ? `<details data-auf="lospack" ${this.auf.has("lospack") ? "open" : ""}><summary><h3>Noch nicht eingepackt <span class="orange">${s.pack.length}</span></h3></summary>${s.pack.map((p) => this.punkt(p, false, true)).join("")}</details>` : ""}
       ${s.sicher.length ? `<h3>Geprüft und abgehakt</h3>${s.sicher.map((p) => p.live.map((l) => `<div class="live ${l.f}">${l.f === "gut" ? `${esc(p.t)}: ` : ""}${esc(l.x)}</div>`).join("")).join("")}` : ""}
       ${s.batt.length ? `<h3>Nur zur Info: Batterien</h3><p class="leise">Hält euch nicht auf, geht auch nach dem Urlaub.</p>${s.batt.map((p) => `<div class="live gelb">${esc(p.t)}: ${esc(p.live.map((l) => l.x).join(", "))}</div>`).join("")}` : ""}
       ${weg ? "" : `<p class="leise">Geplant ist die Abfahrt ${esc(wann(a, new Date()))} um ${uhr(a)} Uhr. „${n ? "Trotzdem losfahren" : "Losfahren"}“ setzt sie auf jetzt: Heizung und Warmwasser gehen dann gleich herunter. „Schließen“ ändert daran nichts.</p>`}

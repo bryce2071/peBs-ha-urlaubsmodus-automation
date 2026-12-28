@@ -6,6 +6,7 @@
 |---|---|
 | Karte (Kopf, Reiseplan, Formular, Checkliste, Packliste, Ersparnis, Info, Auswertung) | `peBs-urlaubsmodus.js` |
 | Knopf „Wir fahren jetzt los“ (Prüfung vor der Abfahrt) | `peBs-urlaubsmodus-los.js` |
+| Punkte ändern, löschen, zurückholen | `peBs-urlaubsmodus-aendern.js` |
 | Stile | `peBs-urlaubsmodus-stil.js` |
 | Baustein „Weitergeben“ (Claude fragen, Antworten, Teilen) | `peBs-urlaubsmodus-weitergeben.js` |
 | Gemeinsame peBs-Bausteine (Position halten, Aktualisieren-Knopf, ✕ zum Leeren, `pebsStand`) | `peBs-urlaubsmodus-bausteine.js` |
@@ -68,6 +69,19 @@
   das Kürzel `los` in „Erledigt“ ab. Der Knopf ist bis 6 Stunden nach der Abfahrt da, solange `los` fehlt.
 - Die Karte schaltet Schloss und Garagentor nicht, sie prüft nur.
 - Ab 1.3.2 (Wunsch des Nutzers): Überschrift der Packliste heißt „Packliste für den Urlaub:“ (mit Doppelpunkt).
+
+## Ab 1.4.0: Punkte ändern und löschen
+
+- Datei `peBs-urlaubsmodus-aendern.js` (`aendernTeil`, an den Prototyp angehängt). Stift an jedem Punkt, Eingabe in `this._ed`.
+- Eigene Punkte: `update_item`/`remove_item` direkt. Feste Punkte: Eintrag in `entitaeten.angepasst` (lokale To-do-Liste),
+  Titel = Text, Beschreibung „Kürzel: pack/… oder liste/…“, „Art: geändert/gelöscht“, „Text: wie Original“ (nur der Zusatz ist
+  anders), „Zusatz:“, „Gilt:“. Original in Code bzw. Kartenkonfiguration bleibt; Zurückholen = Eintrag löschen.
+- **Kürzel fester Punkte nie umbenennen oder neu vergeben**, sonst hängen Änderungen am falschen Punkt.
+- `einmal` (Mülltonnen, Termine, Batterien): Änderung gilt nur für diese Reise, `neueReise` räumt sie weg.
+- `{tage}` bleibt erhalten: Beim Speichern wird die Zahl der Reisetage vor „Tag…“ wieder zum Platzhalter (nur wenn das Original ihn hat).
+- `anpassen()` läuft vor `mitEigenen()`; Prüfung vor der Abfahrt, Zahlen und `kontext()` sehen deshalb nur, was übrig ist.
+  Dauerhaft Gelöschtes steht im `kontext()`, damit Claude es nicht wieder vorschlägt.
+- In der Prüfung „Wir fahren jetzt los“ gibt es keinen Stift (dritter Parameter von `punkt()`).
 
 ## Nächster Schritt: Integration
 
