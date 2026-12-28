@@ -10,7 +10,7 @@ import { PebsPosition, PebsAktualisieren, PebsLeeren, pebsStand } from "./peBs-u
 import { PebsWeitergeben } from "./peBs-urlaubsmodus-weitergeben.js?v=1.2.0";
 import { losTeil } from "./peBs-urlaubsmodus-los.js?v=1.3.1";
 import { CSS } from "./peBs-urlaubsmodus-stil.js?v=1.3.0";
-const VERSION = "1.3.1";
+const VERSION = "1.3.2";
 const QUELLE = "peBs Urlaubsmodus";
 const ADAC = "https://www.adac.de/reise-freizeit/ratgeber/reisetipps/maut-europa/";
 const LAENDER = {
@@ -331,7 +331,7 @@ class PebsUrlaubsmodus extends HTMLElement {
         <div class="stand"><button data-a="aktualisieren" data-pebs-ak class="geist"><ha-icon icon="mdi:refresh"></ha-icon> <span>Aktualisieren</span></button><small>${pebsStand(this._stand)}</small></div></div>`);
       this.setze("los", this.losHtml(a, r, ab, weg));
       this.setze("liste", this.listeHtml("liste", "Checkliste vor der Abfahrt", this.gruppen(a, r), ab, "alles erledigt"));
-      this.setze("pack", this.c.packliste ? this.listeHtml("pack", "Packliste: in den Urlaub mitnehmen", this.packen(a, r), ab, "alles eingepackt") : "");
+      this.setze("pack", this.c.packliste ? this.listeHtml("pack", "Packliste für den Urlaub:", this.packen(a, r), ab, "alles eingepackt") : "");
       this.heizungZeichnen(a, r); this.infoZeichnen(a, r, jetzt);
     }
     // Auswerten geht vor, während und noch 60 Tage nach der Reise

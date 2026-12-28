@@ -67,6 +67,7 @@
 - „Losfahren“ setzt die Abfahrt auf jetzt, wenn sie noch in der Zukunft liegt (damit startet die Automation „Ablauf“), und legt
   das Kürzel `los` in „Erledigt“ ab. Der Knopf ist bis 6 Stunden nach der Abfahrt da, solange `los` fehlt.
 - Die Karte schaltet Schloss und Garagentor nicht, sie prüft nur.
+- Ab 1.3.2 (Wunsch des Nutzers): Überschrift der Packliste heißt „Packliste für den Urlaub:“ (mit Doppelpunkt).
 
 ## Nächster Schritt: Integration
 
