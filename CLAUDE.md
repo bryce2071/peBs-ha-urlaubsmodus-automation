@@ -5,6 +5,7 @@
 | Thema | Datei |
 |---|---|
 | Karte (Kopf, Reiseplan, Formular, Checkliste, Packliste, Ersparnis, Info, Auswertung) | `peBs-urlaubsmodus.js` |
+| Knopf „Wir fahren jetzt los“ (Prüfung vor der Abfahrt) | `peBs-urlaubsmodus-los.js` |
 | Stile | `peBs-urlaubsmodus-stil.js` |
 | Baustein „Weitergeben“ (Claude fragen, Antworten, Teilen) | `peBs-urlaubsmodus-weitergeben.js` |
 | Gemeinsame peBs-Bausteine (Position halten, Aktualisieren-Knopf, ✕ zum Leeren, `pebsStand`) | `peBs-urlaubsmodus-bausteine.js` |
@@ -53,6 +54,17 @@
 - **Ab 1.2.1 `monate`** (Liste 1–12) an einem Packlisten-Punkt: erscheint nur, wenn die Reise in einen dieser Monate fällt
   (Winterausrüstung). Die Frage vor der Abfahrt verlangt immer Wetter, Maut, Fahrzeiten und späte Hotelankunft – Wunsch des
   Nutzers, solche Hinweise bei jeder Reise zu bekommen. Allgemeines gehört fest in die Packliste, Einmaliges in „nur diese Reise“.
+
+## Ab 1.3.0: Knopf „Wir fahren jetzt los“
+
+- Eigene Datei `peBs-urlaubsmodus-los.js` (`losTeil`, an den Prototyp angehängt); bei Änderungen `?v=` in der import-Zeile erhöhen.
+- Merkmale an Punkten in `gruppen()`: `auto` = Sensoren bestätigen den Punkt vollständig (Fenster, Garagentor, Haustür), wird
+  abgehakt, wenn alle `live`-Zeilen „gut“ sind; `pruef` = meldet der Sensor „rot“, zählt der Punkt auch dann, wenn er abgehakt ist.
+- Antwortet ein Sensor nicht (gelb), wird nie von selbst abgehakt, sondern „Bitte selbst nachsehen“ angezeigt.
+- Beim Drücken werden Häkchen zurückgenommen, denen ein Sensor widerspricht. Solange die Prüfung offen ist, läuft sie live mit.
+- „Losfahren“ setzt die Abfahrt auf jetzt, wenn sie noch in der Zukunft liegt (damit startet die Automation „Ablauf“), und legt
+  das Kürzel `los` in „Erledigt“ ab. Der Knopf ist bis 6 Stunden nach der Abfahrt da, solange `los` fehlt.
+- Die Karte schaltet Schloss und Garagentor nicht, sie prüft nur.
 
 ## Nächster Schritt: Integration
 

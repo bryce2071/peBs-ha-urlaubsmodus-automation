@@ -8,8 +8,9 @@
  */
 import { PebsPosition, PebsAktualisieren, PebsLeeren, pebsStand } from "./peBs-urlaubsmodus-bausteine.js?v=1.2.0";
 import { PebsWeitergeben } from "./peBs-urlaubsmodus-weitergeben.js?v=1.2.0";
-import { CSS } from "./peBs-urlaubsmodus-stil.js?v=1.2.0";
-const VERSION = "1.2.1";
+import { losTeil } from "./peBs-urlaubsmodus-los.js?v=1.3.0";
+import { CSS } from "./peBs-urlaubsmodus-stil.js?v=1.3.0";
+const VERSION = "1.3.0";
 const QUELLE = "peBs Urlaubsmodus";
 const ADAC = "https://www.adac.de/reise-freizeit/ratgeber/reisetipps/maut-europa/";
 const LAENDER = {
@@ -109,7 +110,7 @@ class PebsUrlaubsmodus extends HTMLElement {
   bauen() {
     this.attachShadow({ mode: "open" });
     this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="alles">
-      <div data-t="kopf"></div><div data-t="form"></div><div data-t="nachher"></div>
+      <div data-t="kopf"></div><div data-t="los"></div><div data-t="form"></div><div data-t="nachher"></div>
       <div class="spalten"><div><div data-t="liste"></div><div data-t="pack"></div><div data-t="auswertung"></div></div>
       <div><div data-t="heizung"></div><div data-t="info"></div><div data-t="hilfe"></div></div></div></div>`;
     const r = this.shadowRoot;
@@ -238,12 +239,12 @@ class PebsUrlaubsmodus extends HTMLElement {
     const offen = fenster.filter((f) => f.z === "on"), stumm = fenster.filter((f) => !["on", "off"].includes(f.z));
     const tor = this.z("garagentor"), schloss = this.z("schloss");
     g.push({ id: "haus", n: "Haus", i: "🏠", p: [
-      { k: "fe", t: "Alle Fenster und Terrassentür kontrollieren", live: [
+      { k: "fe", pruef: true, auto: true, t: "Alle Fenster und Terrassentür kontrollieren", live: [
         ...offen.map((f) => ({ f: "rot", x: `${f.name} ist offen` })),
         ...stumm.map((f) => ({ f: "gelb", x: `${f.name}: Sensor antwortet nicht, selbst nachsehen` })),
         ...(offen.length ? [] : [{ f: "gut", x: `${fenster.length - stumm.length} Kontakte melden zu` }])] },
-      { k: "ga", t: "Garagentor zumachen", live: tor ? [lampe(tor === "closed", "ist zu", "ist nicht zu")] : [] },
-      { k: "tu", t: "Haustür abschließen", live: schloss ? [lampe(schloss === "locked", "ist abgeschlossen", "ist gerade nicht abgeschlossen")] : [] },
+      { k: "ga", pruef: true, auto: true, t: "Garagentor zumachen", live: tor ? [lampe(tor === "closed", "ist zu", "ist nicht zu")] : [] },
+      { k: "tu", pruef: true, auto: true, t: "Haustür abschließen", live: schloss ? [lampe(schloss === "locked", "ist abgeschlossen", "ist gerade nicht abgeschlossen")] : [] },
       { k: "he", t: "Herd, Kaffeemaschine und Ladegeräte aus" },
       { k: "na", t: "Nachbarn Bescheid geben", u: "Briefkasten, Pakete, Handynummer für den Notfall" },
       { k: "wa", frei: true, t: "Wasser-Haupthahn zudrehen", hilfe: "Der Haupthahn sperrt das Trinkwasser fürs ganze Haus ab. Er sitzt meist dort, wo die Leitung ins Haus kommt, kurz vor dem Wasserfilter. Platzt ein Schlauch an Wasch- oder Spülmaschine, während niemand da ist, läuft sonst tagelang Wasser. Pflicht ist das nicht: Ihr könnt auch nur die Hähne an den beiden Maschinen zudrehen oder es lassen. Die Heizung läuft weiter, sie hat ihren eigenen Kreislauf. Nicht zudrehen, wenn während des Urlaubs jemand Wasser braucht, etwa zum Blumengießen oder fürs Aquarium." },
@@ -271,7 +272,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     if (!c.packliste) reise.push({ k: "pa", t: "Ausweise, Führerschein, Krankenkarten, Ladekabel" });
     if (c.mg && auto !== "MG") {
       const ziel = this.n(c.mg.ziel), dach = this.st(c.mg.dach)?.state;
-      reise.push({ k: "mg", t: "MG: angesteckt lassen, Ladeziel auf 80 %", u: "Nach der letzten Fahrt umstellen", live: [
+      reise.push({ k: "mg", pruef: true, t: "MG: angesteckt lassen, Ladeziel auf 80 %", u: "Nach der letzten Fahrt umstellen", live: [
         ...(Number.isFinite(ziel) ? [lampe(ziel <= 80, `Ladeziel ${zahl(ziel)} %`, `Ladeziel steht auf ${zahl(ziel)} %`)] : []),
         ...(dach === "on" ? [{ f: "gelb", x: "Schiebedach wird als offen gemeldet, bitte nachsehen" }] : [])] });
     }
@@ -312,7 +313,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     const nachher = a && r && ((an && phase === "rueckkehr") || (!an && jetzt > a && r - a > 0 && jetzt - r < 3 * TAG && fertig.size));
     if (!an) {
       this.setze("kopf", this._form ? "" : `<div class="leer"><span>Kein Urlaub geplant</span><button data-a="planen" class="haupt">Urlaub planen</button></div>`);
-      for (const t of ["liste", "pack", "heizung", "info", "auswertung"]) this.setze(t, "");
+      for (const t of ["los", "liste", "pack", "heizung", "info", "auswertung"]) this.setze(t, "");
     } else if (a && r) {
       const da = tage(jetzt, a), weg = jetzt >= a;
       const gross = phase === "zeiten_pruefen" ? "Rückkehr liegt vor der Abfahrt" : !weg ? `Abfahrt ${wann(a, jetzt)}, ${uhr(a)} Uhr` : phase === "rueckkehr" ? "Willkommen zurück?" : "Ihr seid im Urlaub";
@@ -322,11 +323,13 @@ class PebsUrlaubsmodus extends HTMLElement {
         <div class="ziel">${ziel ? "📍 " + esc(ziel) : `<button data-a="aendern" class="geist">Reiseziel eintragen</button>`}</div>
         ${!this.plan().length && zw ? `<div class="weg-zeile">über ${esc(zw)}</div>` : ""}
         ${l.length ? `<div class="weg-zeile">${l.map((x) => `${LAENDER[x][0]} ${LAENDER[x][1]}`).join(" · ")}</div>` : ""}
+        ${!weg || (jetzt - a < 6 * STD && !fertig.has("los")) ? `<button class="los-knopf ${this._los === "laeuft" ? "laeuft" : ""}" data-a="los" ${this._los === "laeuft" ? "disabled" : ""}><ha-icon icon="mdi:car-arrow-right"></ha-icon> <span>${this._los === "laeuft" ? "wird geprüft …" : "Wir fahren jetzt los"}</span></button>` : ""}
         <div class="daten"><div><small>Abfahrt</small><b>${esc(kurz(a))}</b><span>${uhr(a)} Uhr</span></div><div><small>Rückkehr</small><b>${esc(kurz(r))}</b><span>${uhr(r)} Uhr</span></div><div><small>${weg ? "noch" : "Dauer"}</small><b>${weg ? Math.max(0, tage(jetzt, r)) : tage(a, r)}</b><span>Tage</span></div></div>
         ${this.planHtml(a, r, jetzt)}
         ${da > 2 && !weg ? `<div class="weg-zeile">noch ${da} Tage</div>` : ""}
         <div class="knoepfe"><button data-a="aendern" class="geist">Reise ändern</button><button data-a="beenden" class="geist">${this._frage ? "Wirklich beenden?" : weg ? "Wir sind wieder da" : "Urlaub absagen"}</button></div>
         <div class="stand"><button data-a="aktualisieren" data-pebs-ak class="geist"><ha-icon icon="mdi:refresh"></ha-icon> <span>Aktualisieren</span></button><small>${pebsStand(this._stand)}</small></div></div>`);
+      this.setze("los", this.losHtml(a, r, ab, weg));
       this.setze("liste", this.listeHtml("liste", "Checkliste vor der Abfahrt", this.gruppen(a, r), ab, "alles erledigt"));
       this.setze("pack", this.c.packliste ? this.listeHtml("pack", "Packliste: in den Urlaub mitnehmen", this.packen(a, r), ab, "alles eingepackt") : "");
       this.heizungZeichnen(a, r); this.infoZeichnen(a, r, jetzt);
@@ -339,6 +342,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     this.setze("hilfe", `<details class="karte" data-auf="hilfe" ${this.auf.has("hilfe") ? "open" : ""}><summary><h2>So funktioniert's</h2></summary>
       <p><b>Planen:</b> Zeiten, Ziel, Zwischenziele und Länder eintragen und speichern. Alles startet von selbst und lässt sich unterwegs ändern. Checkliste, Batterien und Ersparnis werden dann neu gerechnet.</p>
       <p><b>Abhaken:</b> gilt auf allen Geräten. Beim nächsten Urlaub ist alles wieder offen.</p>
+      <p><b>Wir fahren jetzt los (neu in 1.3):</b> Der grüne Knopf prüft Fenster, Garagentor und Haustür und hakt ab, was die Sensoren sicher bestätigen. Stimmt etwas nicht, steht dort „Stopp“ und was noch zu tun ist, auch wenn es schon abgehakt war. Antwortet ein Sensor nicht, seht bitte selbst nach. Darunter steht alles, was auf Checkliste und Packliste noch offen ist. Die Prüfung läuft weiter mit, solange sie offen ist. „Losfahren“ startet den Urlaubsmodus sofort, falls die Abfahrt erst später geplant war. Zurück geht es über „Reise ändern“.</p>
       <p><b>Aktualisieren (neu in 1.1):</b> ruft die Kalender neu ab und prüft Termine, Mülltonnen, Batterien und Ersparnis noch einmal. Von selbst passiert das alle 10 Minuten, solange die Seite offen ist. Fenster, Tür und Garagentor sind immer aktuell.</p>
       <p><b>Packliste (neu in 1.1):</b> alles zum Mitnehmen, auch die Diabetes-Sachen. Mengenangaben richten sich nach der Reisedauer.</p>
       <p><b>Hinzufügen (neu in 1.1):</b> unter jedem Bereich. „Für jede Reise“ bleibt gespeichert und steht beim nächsten Urlaub wieder da, „Nur diese Reise“ verschwindet dann. Löschen mit dem ✕ rechts.</p>
@@ -509,15 +513,14 @@ class PebsUrlaubsmodus extends HTMLElement {
     }
     if (k) {
       const feld = el.dataset.q || "erledigt", s = this.erledigt(feld); s.has(k) ? s.delete(k) : s.add(k);
-      let v = [...s].join(",");
-      if (v.length > 255) { // alte Kürzel wegräumen, die es in dieser Liste nicht mehr gibt
-        const da = new Set([...this.shadowRoot.querySelectorAll("button[data-k]")].map((x) => x.dataset.k)); v = [...s].filter((x) => da.has(x)).join(",").slice(0, 255);
-      }
-      return this.dienst("input_text", "set_value", { entity_id: this.e(feld), value: v });
+      return this.dienst("input_text", "set_value", { entity_id: this.e(feld), value: this.kuerzen(s) });
     }
     if (grad) return this.dienst("input_number", "set_value", { entity_id: this.e("heizung"), value: +grad });
     if (a === "kaelter" || a === "waermer") return this.dienst("input_number", "set_value", { entity_id: this.e("heizung"), value: Math.min(21, Math.max(15, this.n(this.e("heizung"), 18) + (a === "waermer" ? 0.5 : -0.5))) });
     if (a === "licht") return this.dienst("input_boolean", "toggle", { entity_id: this.e("licht") });
+    if (a === "los") return this.losPruefen();
+    if (a === "los-fahrt") return this.losFahren();
+    if (a === "los-zu") { this._los = ""; return this.zeichnen(); }
     if (a === "aktualisieren") return this.aktualisieren(el);
     if (a === "hinzu") { this._np = { g: el.dataset.g, text: "", fokus: true }; return this.neuZeichnen(); }
     if (a === "hinzu-zu") { this._np = null; return this.neuZeichnen(); }
@@ -657,6 +660,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     } catch (e) { fehler.textContent = "Speichern hat nicht geklappt: " + (e?.message || e); knopf.disabled = false; knopf.classList.remove("laeuft"); knopf.textContent = "Noch einmal versuchen"; }
   }
 }
+Object.assign(PebsUrlaubsmodus.prototype, losTeil({ PebsPosition, datum, esc, uhr, wann }));
 if (!customElements.get("pebs-urlaubsmodus")) customElements.define("pebs-urlaubsmodus", PebsUrlaubsmodus);
 window.customCards = window.customCards || [];
 window.customCards.push({ type: "pebs-urlaubsmodus", name: "peBs Urlaubsmodus", description: "Urlaub planen: Checkliste, Automatik, Heizung mit Ersparnis" });
