@@ -4,8 +4,10 @@
 
 | Thema | Datei |
 |---|---|
-| Karte (Kopf, Formular, Checkliste, Packliste, Ersparnis, Info) | `peBs-urlaubsmodus.js` |
-| Gemeinsame peBs-Bausteine (Position halten, Aktualisieren-Knopf, `pebsStand`) | `peBs-urlaubsmodus-bausteine.js` |
+| Karte (Kopf, Reiseplan, Formular, Checkliste, Packliste, Ersparnis, Info, Auswertung) | `peBs-urlaubsmodus.js` |
+| Stile | `peBs-urlaubsmodus-stil.js` |
+| Baustein „Weitergeben“ (Claude fragen, Antworten, Teilen) | `peBs-urlaubsmodus-weitergeben.js` |
+| Gemeinsame peBs-Bausteine (Position halten, Aktualisieren-Knopf, ✕ zum Leeren, `pebsStand`) | `peBs-urlaubsmodus-bausteine.js` |
 
 ## Stand
 
@@ -19,7 +21,7 @@
 
 ## Ab 1.1.0
 
-- **Zwei Dateien:** Die Karte importiert die Bausteine mit `?v=`. Bei Änderungen `VERSION`, `?v=` der Dashboard-Ressource
+- **Mehrere Dateien:** Die Karte importiert Stile und Bausteine mit `?v=`. Bei Änderungen `VERSION`, `?v=` der Dashboard-Ressource
   und, wenn die Bausteine sich ändern, `?v=` in der import-Zeile erhöhen. Bausteine unverändert aus anderen peBs-Karten nehmen.
 - **Aktualisieren:** `aktualisieren()` ruft erst `homeassistant.update_entity` für alle Kalender auf, dann `holen()`.
   `_stand` (Zeile „Zuletzt aktualisiert“) ändert sich nur, wenn alle Kalender geantwortet haben. Ohne Knopf alle 10 Minuten.
@@ -34,12 +36,26 @@
   nie abgehakte zum Löschen. Nichts ohne sein Ja ändern.
 - Während im Feld „Hinzufügen“ getippt wird, zeichnet `setze` diesen Teil nicht neu (Tastatur bliebe sonst nicht offen).
 
+## Ab 1.2.0
+
+- **Etappen:** `entitaeten.etappen` = lokale To-do-Liste. Titel = Ort, Fälligkeit = Ankunft, Beschreibung „Weiterfahrt:
+  JJJJ-MM-TT“, „Notiz:“, beim Hauptziel „Art: Reiseziel“ (nur mit Datum angelegt). `plan()` sortiert nach Datum, Orte ohne Datum
+  bleiben hinter ihrem Vorgänger. Beim Speichern erst alle neu anlegen, dann die alten löschen. `zwischenziele` (input_text)
+  bekommt weiter die Orte als Text und dient nur noch als Rückfall.
+- **Auswertung durch Claude:** Knopf → `auswerten()` → Dienst `pebs_assistent.frage` (`wann: sofort`, `herkunft` = `QUELLE`).
+  Claude läuft über die Aufgabe des peBs Assistenten, liest nur und sieht nur `kontext()` (höchstens 3800 Zeichen, der
+  Assistent schneidet bei 4000 ab; die Frage darf 1000 haben). Nach der Reise kommt `ablauf()` aus dem Verlauf dazu.
+  Die Antwort zeigt der Baustein „Weitergeben“. Orange Zahl in Menü und Tab macht peBs Menü-Zahlen von selbst über `pfad`.
+- **Vorschläge:** Zeilen „NEU (Bereich): Punkt“ und „WEG: Punkt“ in der Antwort werden Knöpfe „Übernehmen“. Nichts ohne Tipp.
+- Auswerten geht vor, während und bis 60 Tage nach der Reise, solange keine neue geplant ist (dann sind die Häkchen weg).
+- **`vorlauf`** (Tage) an einem Packlisten-Punkt: gelber Hinweis, wenn die Abfahrt näher ist.
+
 ## Nächster Schritt: Integration
 
 - Helfer und Automationen nach `custom_components/` übernehmen, Entitäten über die Einrichtung wählen lassen.
 - Merkwerte (Sollwerte, Schalter) müssen Neustarts überstehen; jeder Schritt läuft nur einmal und wird wiederholt, wenn die
   Wärmepumpe ihn nicht übernommen hat.
-- Übrige gemeinsame peBs-Bausteine (✕ zum Leeren, Speichern, Weitergeben) und orange Menü-Zahl ergänzen.
+- Übrige gemeinsame peBs-Bausteine (Speichern) und orange Menü-Zahl für die Listen ergänzen.
 - Erst umstellen, wenn kein Urlaub läuft. Dann die alten Automationen abschalten, sonst steuern zwei.
 
 ## Veröffentlichung: Lizenz, Haftungsausschluss, keine echten Daten

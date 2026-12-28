@@ -3,10 +3,14 @@
  * Alle Entitäten, Kalender und Batterien kommen aus der Kartenkonfiguration (Dashboard) –
  * hier im Quelltext stehen bewusst keine persönlichen Daten.
  * Abgehakt wird in input_texten (Kürzel mit Komma), deshalb gilt es auf allen Geräten.
+ * Etappen (Zwischenziele mit Datum) liegen in einer zweiten lokalen To-do-Liste.
  * Eigene Punkte liegen in einer lokalen To-do-Liste und bleiben für die nächste Reise erhalten.
  */
-import { PebsPosition, PebsAktualisieren, pebsStand } from "./peBs-urlaubsmodus-bausteine.js?v=1.1.0";
-const VERSION = "1.1.0";
+import { PebsPosition, PebsAktualisieren, PebsLeeren, pebsStand } from "./peBs-urlaubsmodus-bausteine.js?v=1.2.0";
+import { PebsWeitergeben } from "./peBs-urlaubsmodus-weitergeben.js?v=1.2.0";
+import { CSS } from "./peBs-urlaubsmodus-stil.js?v=1.2.0";
+const VERSION = "1.2.0";
+const QUELLE = "peBs Urlaubsmodus";
 const ADAC = "https://www.adac.de/reise-freizeit/ratgeber/reisetipps/maut-europa/";
 const LAENDER = {
   DE: ["🇩🇪", "Deutschland"],
@@ -42,6 +46,7 @@ const uhr = (d) => d.toLocaleTimeString("de-DE", { hour: "2-digit", minute: "2-d
 const kurz = (d) => d.toLocaleDateString("de-DE", { weekday: "short", day: "numeric", month: "numeric" });
 const lang = (d) => d.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
 const wann = (d, jetzt) => { const n = tage(jetzt, d); return n === 0 ? "heute" : n === 1 ? "morgen" : n === 2 ? "übermorgen" : n === -1 ? "gestern" : lang(d); };
+const tagText = (s) => { const d = datum((s || "") + " 00:00"); return d ? kurz(d) : ""; };
 const fuerFeld = (s) => (s || "").slice(0, 16).replace(" ", "T");
 
 class PebsUrlaubsmodus extends HTMLElement {
@@ -55,29 +60,44 @@ class PebsUrlaubsmodus extends HTMLElement {
   getCardSize() { return 20; }
   getGridOptions() { return { columns: "full" }; }
   set hass(h) {
-    this._h = h;
+    this._h = this._hass = h; // _hass: so erwartet es der Baustein „Weitergeben“
     if (!this.shadowRoot) this.bauen();
     const s = [this.z("abfahrt"), this.z("rueckkehr")].join();
     if (s !== this._zeiten) { this._zeiten = s; this.holen(); }
     this.abonnieren();
     this.zeichnen();
   }
-  /* Eigene Punkte: Die To-do-Liste meldet Änderungen selbst, auch von anderen Geräten. */
+  /* Eigene Punkte und Etappen: Die To-do-Listen melden Änderungen selbst, auch von anderen Geräten. */
   abonnieren() {
-    const id = this.e("eigene_punkte");
-    if (this._abo || !this.isConnected || !this._h || !id || !this.st(id)) return;
-    const abo = (this._abo = this._h.connection.subscribeMessage((m) => {
-      if (this._abo !== abo) return;
-      this.eigene = (m.items || []).map((x) => this.lesen(x)); this.zeichnen();
+    this._abos ||= {};
+    this.abo("eigene_punkte", (l) => { this.eigene = l.map((x) => this.lesen(x)); });
+    this.abo("etappen", (l) => { this.stopps = l.map((x) => this.etappeLesen(x)); });
+  }
+  abo(k, ziel) {
+    const id = this.e(k);
+    if (this._abos[k] || !this.isConnected || !this._h || !id || !this.st(id)) return;
+    const abo = (this._abos[k] = this._h.connection.subscribeMessage((m) => {
+      if (this._abos[k] !== abo) return;
+      ziel(m.items || []); this.zeichnen();
     }, { type: "todo/item/subscribe", entity_id: id }));
-    abo.catch(() => { if (this._abo === abo) setTimeout(() => { if (this._abo === abo) this._abo = null; }, 30000); });
+    abo.catch(() => { if (this._abos[k] === abo) setTimeout(() => { if (this._abos[k] === abo) this._abos[k] = null; }, 30000); });
   }
   lesen(x) {
     const f = (n) => new RegExp(`^${n}: *(.*)$`, "m").exec(x.description || "")?.[1].trim() || "";
     return { uid: x.uid, t: x.summary || "", g: f("Bereich"), diesmal: f("Gilt") === "nur diese Reise", seit: f("Angelegt"), war: f("Bisher"), fertig: x.status === "completed" };
   }
+  etappeLesen(x) {
+    const f = (n) => new RegExp(`^${n}: *(.*)$`, "m").exec(x.description || "")?.[1].trim() || "";
+    return { uid: x.uid, ort: x.summary || "", an: (x.due || "").slice(0, 10), ab: f("Weiterfahrt"), notiz: f("Notiz"), haupt: f("Art") === "Reiseziel" };
+  }
+  /* Reihenfolge wie eingegeben; mit Datum nach Datum. Ohne Datum bleibt ein Ort hinter seinem Vorgänger. */
+  plan() {
+    let zuletzt = "";
+    return (this.stopps || []).filter((x) => !x.haupt || x.an || x.ab).map((x) => { zuletzt = x.an || x.ab || zuletzt; return { ...x, sort: zuletzt }; })
+      .sort((x, y) => (x.sort < y.sort ? -1 : x.sort > y.sort ? 1 : 0));
+  }
   connectedCallback() { this.abonnieren(); this._t = setInterval(() => this.holen(), 600000); this._m = setInterval(() => this._h && this.zeichnen(), 60000); }
-  disconnectedCallback() { clearInterval(this._t); clearInterval(this._m); const abo = this._abo; this._abo = null; abo?.then((u) => u()).catch(() => {}); }
+  disconnectedCallback() { clearInterval(this._t); clearInterval(this._m); for (const a of Object.values(this._abos || {})) a?.then((u) => u()).catch(() => {}); this._abos = {}; }
 
   e(k) { return (this.c.entitaeten || {})[k]; }
   st(id) { return id ? this._h.states[id] : undefined; }
@@ -90,11 +110,14 @@ class PebsUrlaubsmodus extends HTMLElement {
     this.attachShadow({ mode: "open" });
     this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="alles">
       <div data-t="kopf"></div><div data-t="form"></div><div data-t="nachher"></div>
-      <div class="spalten"><div><div data-t="liste"></div><div data-t="pack"></div></div>
+      <div class="spalten"><div><div data-t="liste"></div><div data-t="pack"></div><div data-t="auswertung"></div></div>
       <div><div data-t="heizung"></div><div data-t="info"></div><div data-t="hilfe"></div></div></div></div>`;
     const r = this.shadowRoot;
-    PebsPosition.anbinden(r); PebsAktualisieren.anbinden(r);
-    r.addEventListener("input", (ev) => { if (ev.target.name === "punkt" && this._np) this._np.text = ev.target.value; });
+    PebsPosition.anbinden(r); PebsAktualisieren.anbinden(r); PebsLeeren.anbinden(r);
+    r.addEventListener("input", (ev) => {
+      const { et, f } = ev.target.dataset || {};
+      if (et !== undefined && this._et?.[et]) this._et[et][f] = ev.target.value; if (ev.target.name === "punkt" && this._np) this._np.text = ev.target.value;
+    });
     // Beim Tippen wird nichts neu gezeichnet, sonst schlösse sich die Tastatur. Danach wird es nachgeholt.
     r.addEventListener("focusout", (ev) => { if (ev.target.name === "punkt") setTimeout(() => this.zeichnen(), 300); });
     r.addEventListener("click", (ev) => this.klick(ev));
@@ -268,7 +291,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     const dauer = tage(a, r) + 1, fuell = (s) => String(s || "").replaceAll("{tage}", dauer);
     const g = (this.c.packliste || []).map((b) => ({ id: b.id, n: b.name, i: b.icon || "🧳", p: (b.punkte || []).map((p) => {
       const w = p.live ? this.st(p.live.entity)?.attributes?.[p.live.attribut] : null, nur = p.live?.nur ? new RegExp(p.live.nur, "i") : null;
-      return { k: p.k, q: "eingepackt", t: fuell(p.t), u: fuell(p.u), frei: p.frei, live: [].concat(w || []).filter((x) => !nur || nur.test(x)).map((x) => ({ f: "gelb", x: String(x) })) };
+      return { k: p.k, q: "eingepackt", t: fuell(p.t), u: fuell(p.u), frei: p.frei, live: [...(p.vorlauf && tage(new Date(), a) >= 0 && tage(new Date(), a) < p.vorlauf ? [{ f: "gelb", x: `Abfahrt ${wann(a, new Date())}, das ist knapp: gleich dort anrufen, falls ihr sie braucht` }] : []), ...[].concat(w || []).filter((x) => !nur || nur.test(x)).map((x) => ({ f: "gelb", x: String(x) }))] };
     }) }));
     const da = new Set([...g.map((x) => x.id), "haus", "muell", "aquarium", "reise", "batterien", "termine", "nachher", "vergessen"]);
     this.mitEigenen(g);
@@ -287,7 +310,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     const nachher = a && r && ((an && phase === "rueckkehr") || (!an && jetzt > a && r - a > 0 && jetzt - r < 3 * TAG && fertig.size));
     if (!an) {
       this.setze("kopf", this._form ? "" : `<div class="leer"><span>Kein Urlaub geplant</span><button data-a="planen" class="haupt">Urlaub planen</button></div>`);
-      for (const t of ["liste", "pack", "heizung", "info"]) this.setze(t, "");
+      for (const t of ["liste", "pack", "heizung", "info", "auswertung"]) this.setze(t, "");
     } else if (a && r) {
       const da = tage(jetzt, a), weg = jetzt >= a;
       const gross = phase === "zeiten_pruefen" ? "Rückkehr liegt vor der Abfahrt" : !weg ? `Abfahrt ${wann(a, jetzt)}, ${uhr(a)} Uhr` : phase === "rueckkehr" ? "Willkommen zurück?" : "Ihr seid im Urlaub";
@@ -295,9 +318,10 @@ class PebsUrlaubsmodus extends HTMLElement {
       this.setze("kopf", `<div class="kopf ${weg ? "weg" : ""}">
         <div class="gross">${esc(gross)}</div>
         <div class="ziel">${ziel ? "📍 " + esc(ziel) : `<button data-a="aendern" class="geist">Reiseziel eintragen</button>`}</div>
-        ${zw ? `<div class="weg-zeile">über ${esc(zw)}</div>` : ""}
+        ${!this.plan().length && zw ? `<div class="weg-zeile">über ${esc(zw)}</div>` : ""}
         ${l.length ? `<div class="weg-zeile">${l.map((x) => `${LAENDER[x][0]} ${LAENDER[x][1]}`).join(" · ")}</div>` : ""}
         <div class="daten"><div><small>Abfahrt</small><b>${esc(kurz(a))}</b><span>${uhr(a)} Uhr</span></div><div><small>Rückkehr</small><b>${esc(kurz(r))}</b><span>${uhr(r)} Uhr</span></div><div><small>${weg ? "noch" : "Dauer"}</small><b>${weg ? Math.max(0, tage(jetzt, r)) : tage(a, r)}</b><span>Tage</span></div></div>
+        ${this.planHtml(a, r, jetzt)}
         ${da > 2 && !weg ? `<div class="weg-zeile">noch ${da} Tage</div>` : ""}
         <div class="knoepfe"><button data-a="aendern" class="geist">Reise ändern</button><button data-a="beenden" class="geist">${this._frage ? "Wirklich beenden?" : weg ? "Wir sind wieder da" : "Urlaub absagen"}</button></div>
         <div class="stand"><button data-a="aktualisieren" data-pebs-ak class="geist"><ha-icon icon="mdi:refresh"></ha-icon> <span>Aktualisieren</span></button><small>${pebsStand(this._stand)}</small></div></div>`);
@@ -305,23 +329,38 @@ class PebsUrlaubsmodus extends HTMLElement {
       this.setze("pack", this.c.packliste ? this.listeHtml("pack", "Packliste: in den Urlaub mitnehmen", this.packen(a, r), ab, "alles eingepackt") : "");
       this.heizungZeichnen(a, r); this.infoZeichnen(a, r, jetzt);
     }
+    // Auswerten geht vor, während und noch 60 Tage nach der Reise
+    if (a && r && r > a && (an || (jetzt > a && jetzt - r < 60 * TAG))) this.auswertungZeichnen(a, r, this.vorbei(a, r));
     this.setze("nachher", nachher ? `<div class="karte"><h2>Nach der Rückkehr</h2>${[
       { k: "rw", t: "Heißes Wasser an jeder Dusche und jedem Hahn ein paar Minuten laufen lassen", u: "Vor dem ersten Duschen, bei offenem Fenster. Das Wasser stand tagelang in den Leitungen." },
-      { k: "rt", t: "Mülltonnen reinstellen" }, { k: "rb", t: "Briefkasten leeren, Pakete bei den Nachbarn holen" }, { k: "ra", t: "Aquarium ansehen" }, ...(this.eigene || []).filter((y) => y.g === "nachher").map((y) => this.eigen(y))].map((p) => this.punkt(p, ab(p))).join("")}${this.hinzu("nachher")}
-      ${this.c.packliste ? `<h3>💡 Hat beim Packen etwas gefehlt?</h3><p class="leise">Jetzt eintragen, dann steht es beim nächsten Urlaub auf der Packliste.</p>${this.hinzu("vergessen")}` : ""}</div>` : "");
+      { k: "rt", t: "Mülltonnen reinstellen" }, { k: "rb", t: "Briefkasten leeren, Pakete bei den Nachbarn holen" }, { k: "ra", t: "Aquarium ansehen" }, ...(this.eigene || []).filter((y) => y.g === "nachher").map((y) => this.eigen(y))].map((p) => this.punkt(p, ab(p))).join("")}${this.hinzu("nachher")}</div>` : "");
     this.setze("hilfe", `<details class="karte" data-auf="hilfe" ${this.auf.has("hilfe") ? "open" : ""}><summary><h2>So funktioniert's</h2></summary>
       <p><b>Planen:</b> Zeiten, Ziel, Zwischenziele und Länder eintragen und speichern. Alles startet von selbst und lässt sich unterwegs ändern. Checkliste, Batterien und Ersparnis werden dann neu gerechnet.</p>
       <p><b>Abhaken:</b> gilt auf allen Geräten. Beim nächsten Urlaub ist alles wieder offen.</p>
       <p><b>Aktualisieren (neu in 1.1):</b> ruft die Kalender neu ab und prüft Termine, Mülltonnen, Batterien und Ersparnis noch einmal. Von selbst passiert das alle 10 Minuten, solange die Seite offen ist. Fenster, Tür und Garagentor sind immer aktuell.</p>
       <p><b>Packliste (neu in 1.1):</b> alles zum Mitnehmen, auch die Diabetes-Sachen. Mengenangaben richten sich nach der Reisedauer.</p>
       <p><b>Hinzufügen (neu in 1.1):</b> unter jedem Bereich. „Für jede Reise“ bleibt gespeichert und steht beim nächsten Urlaub wieder da, „Nur diese Reise“ verschwindet dann. Löschen mit dem ✕ rechts.</p>
-      <p><b>Dazulernen (neu in 1.1):</b> Nach der Rückkehr könnt ihr eintragen, was gefehlt hat. Eure Punkte liegen in der To-do-Liste „peBs Urlaub Eigene Punkte“, dort wird auch gezählt, auf wie vielen Reisen sie abgehakt wurden. Claude kann sie auswerten, wenn ihr danach fragt.</p>
+      <p><b>Reiseplan (neu in 1.2):</b> unter „Reise ändern“ mit „+ Zwischenziel“ beliebig viele Orte eintragen, je mit Ankunft, Weiterfahrt und Notiz. Mit Datum sortiert sich der Plan oben von selbst. Unterwegs ist der Ort markiert, an dem ihr laut Plan gerade seid.</p>
+      <p><b>Auswertung durch Claude (neu in 1.2):</b> Der Knopf übergibt alles an den peBs Assistenten, Claude antwortet nach ein paar Minuten direkt darunter. Vorher sagt er, was noch fehlt, nach der Rückkehr, was beim nächsten Urlaub besser geht. Vorschläge für die Packliste übernehmt ihr einzeln mit einem Tipp, von allein wird nichts geändert. Auswerten geht bis 60 Tage nach der Rückkehr, danach oder mit einer neuen Reise sind die Häkchen weg.</p>
+      <p><b>Dazulernen:</b> Nach der Rückkehr könnt ihr eintragen, was gefehlt hat. Eure Punkte liegen in der To-do-Liste „peBs Urlaub Eigene Punkte“, dort wird auch gezählt, auf wie vielen Reisen sie abgehakt wurden.</p>
       <p><b>Batterien:</b> Der Verbrauch der letzten drei Wochen wird bis zur Rückkehr weitergerechnet. Unter ${this.c.batterie_grenze || 20} % kommt das Gerät auf die Checkliste.</p>
       <p><b>Termine:</b> aus den Familienkalendern, dazu die Abfuhrtermine. Tägliche Erinnerungen und die Reise selbst bleiben weg.</p>
       <p><b>Länder:</b> Auch Länder antippen, durch die ihr nur durchfahrt. Daraus entstehen die Punkte zu Vignette und Maut.</p>
       <p><b>Ersparnis:</b> geschätzt aus dem Heizstrom und der Außentemperatur der letzten 14 Tage und eurem Strompreis. Wird es viel kälter oder wärmer, stimmt sie nur grob.</p>
       <p><b>Ende:</b> sobald das Handy wieder 5 Minuten zu Hause ist (frühestens 12 Stunden nach der Abfahrt) oder mit „Wir sind wieder da“.</p>
       <p class="leise">peBs Urlaubsmodus ${VERSION}</p></details>`);
+  }
+  planHtml(a, r, jetzt) {
+    const p = this.plan();
+    if (!p.length) return "";
+    const heute = `${jetzt.getFullYear()}-${String(jetzt.getMonth() + 1).padStart(2, "0")}-${String(jetzt.getDate()).padStart(2, "0")}`;
+    const wo = p.findLastIndex((x) => jetzt >= a && jetzt < r && x.an && x.an <= heute && (!x.ab || x.ab >= heute));
+    const zeile = (x, i) => {
+      const n = x.an && x.ab ? tage(datum(x.an + " 00:00"), datum(x.ab + " 00:00")) : 0;
+      const zeit = [x.an && x.an === x.ab ? `${tagText(x.an)}, nur Zwischenstopp` : [x.an && `ab ${tagText(x.an)}`, x.ab && `weiter ${tagText(x.ab)}`].filter(Boolean).join(", ") || "Datum noch offen", n ? `${n} ${n === 1 ? "Nacht" : "Nächte"}` : "", x.notiz].filter(Boolean);
+      return `<li class="${i === wo ? "jetzt" : ""}"><b>${esc(x.ort)}${i === wo ? " · hier seid ihr" : ""}</b><span>${esc(zeit.join(" · "))}</span></li>`;
+    };
+    return `<ol class="plan" aria-label="Reiseplan">${p.map(zeile).join("")}</ol>`;
   }
   listeHtml(id, titel, g, ab, fertigText) {
     const pflicht = g.flatMap((x) => x.p).filter((p) => !p.frei), offen = pflicht.filter((p) => !ab(p)).length;
@@ -337,7 +376,7 @@ class PebsUrlaubsmodus extends HTMLElement {
     if (!this.st(this.e("eigene_punkte"))) return "";
     const n = this._np?.g === g ? this._np : null;
     if (!n) return `<button class="plus" data-a="hinzu" data-g="${esc(g)}">+ Hinzufügen</button>`;
-    return `<form class="neu" data-neu="1"><span class="feld"><input name="punkt" maxlength="200" placeholder="Was soll auf die Liste?" aria-label="Neuer Punkt" autocomplete="off" enterkeyhint="done"><button type="button" data-leer="punkt" aria-label="Feld leeren">✕</button></span>
+    return `<form class="neu" data-neu="1"><span class="feld"><input name="punkt" data-pebs-x="aus" maxlength="200" placeholder="Was soll auf die Liste?" aria-label="Neuer Punkt" autocomplete="off" enterkeyhint="done"><button type="button" data-leer="punkt" aria-label="Feld leeren">✕</button></span>
       <div class="knoepfe"><button type="submit" class="haupt ${n.laeuft ? "laeuft" : ""}" ${n.laeuft ? "disabled" : ""}>${n.laeuft ? "wird gespeichert …" : "Für jede Reise"}</button><button type="button" data-a="diesmal" ${n.laeuft ? "disabled" : ""}>Nur diese Reise</button><button type="button" data-a="hinzu-zu">Fertig</button></div>
       ${n.fehler ? `<div class="fehler" role="alert">${esc(n.fehler)}</div>` : n.ok ? `<div class="gespeichert" role="status">✓ „${esc(n.ok)}“ gespeichert</div>` : ""}</form>`;
   }
@@ -351,6 +390,83 @@ class PebsUrlaubsmodus extends HTMLElement {
     return `<div class="punkt ${x ? "ab" : ""}"><button data-k="${p.k}"${q} role="checkbox" aria-checked="${x}" aria-label="${esc(p.t)}"><i></i></button><div><div class="t" data-k="${p.k}"${q}>${esc(p.t)}${p.frei ? ` <em>freiwillig</em>` : ""}</div>
       ${x ? "" : `${(p.live || []).map((l) => `<div class="live ${l.f}">${esc(l.x)}</div>`).join("")}${p.u ? `<div class="u">${esc(p.u)}</div>` : ""}${p.liste ? `<ul>${p.liste.map((l) => `<li>${esc(l)}</li>`).join("")}</ul>` : ""}${p.link ? `<a href="${p.link}" target="_blank" rel="noopener">${esc(p.linkText)}</a>` : ""}
       ${p.hilfe ? `<details data-auf="h${p.k}" ${this.auf.has("h" + p.k) ? "open" : ""}><summary class="klein">Was ist das und wozu?</summary><div class="u">${esc(p.hilfe)}</div></details>` : ""}`}</div></div>`;
+  }
+  /* ---------- Auswerten durch Claude (Dienst frage des peBs Assistenten) ---------- */
+  eintrag() { return { id: "auswertung", quelle: QUELLE, titel: `Reise ${this.text("ziel") || ""}`.trim() }; }
+  auftraege() {
+    const k = PebsWeitergeben.schluessel(this.eintrag());
+    return (PebsWeitergeben.fragenCache.get(QUELLE)?.liste || []).find((x) => x.schluessel === k)?.auftraege || [];
+  }
+  vorschlaege() {
+    const x = this.auftraege().filter((q) => q.status === "beantwortet" && q.antwort).at(-1);
+    if (!x) return [];
+    return [...x.antwort.matchAll(/^[\s*•–-]*(NEU|WEG)(?: *[[(]([^\])]*)[\])])? *: *(.+)$/gm)].map(([, art, bereich, t]) => ({ art, bereich: (bereich || "").trim(), t: t.replace(/[*_]+/g, "").trim() })).slice(0, 12);
+  }
+  auswertungZeichnen(a, r, vorbei) {
+    const da = this._h.services?.pebs_assistent?.frage, e = { ...this.eintrag(), text: this.kontext(a, r) };
+    const laeuft = this._sendet || this.auftraege().some((x) => PebsWeitergeben.OFFEN.includes(x.status));
+    const v = this.vorschlaege(), eigene = this.eigene || [];
+    const zeile = (x, i) => { const p = eigene.find((y) => y.t.toLowerCase() === x.t.toLowerCase()), fertig = x.art === "NEU" ? p : !p; return `<div class="vorschlag"><span>${x.art === "NEU" ? "Aufnehmen" : "Löschen"}: <b>${esc(x.t)}</b></span>${fertig ? `<em class="fertig">✓ übernommen</em>` : `<button data-a="vorschlag" data-g="${i}">Übernehmen</button>`}</div>`; };
+    this.setze("auswertung", `<div class="karte"><h2>Auswertung durch Claude ${PebsWeitergeben.claudeZahl(this, PebsWeitergeben.claudeOffen(this, this.eintrag()))}</h2>
+      ${vorbei && this.c.packliste ? `<h3>💡 Hat beim Packen etwas gefehlt?</h3><p class="leise">Erst eintragen, dann auswerten. Es steht beim nächsten Urlaub auf der Packliste.</p>${this.hinzu("vergessen")}` : ""}
+      ${da ? `<p class="leise">${vorbei ? "Claude sieht sich die ganze Reise an: Listen, eigene Punkte, Reiseplan, Heizung, Batterien und was im Haus passiert ist." : "Claude prüft Listen, Reiseplan, Heizung und Batterien und sagt, was noch fehlt. Nach der Rückkehr noch einmal drücken, dann geht es um den nächsten Urlaub."}</p>
+      <button class="haupt gross-knopf ${laeuft ? "laeuft" : ""}" data-a="auswerten" ${laeuft ? "disabled" : ""}>${this._sendet ? "wird übergeben …" : laeuft ? "Claude wertet aus …" : "Alles von Claude auswerten"}</button>
+      ${this._sendeFehler ? `<div class="fehler" role="alert">${esc(this._sendeFehler)}</div>` : ""}
+      ${PebsWeitergeben.knoepfe(this, e)}
+      ${v.length ? `<h3>Vorschläge für die Packliste</h3>${v.map(zeile).join("")}` : ""}` : `<p class="leise">Dafür wird der peBs Assistent gebraucht.</p>`}</div>`);
+  }
+  vorbei(a, r) { const j = new Date(); return j >= r || this.z("phase") === "rueckkehr" || (this.z("modus") !== "on" && j > a); }
+  /* Alles, was Claude über die Reise wissen muss, in höchstens 3800 Zeichen (der Assistent nimmt 4000) */
+  kontext(a, r, ablauf = "") {
+    const fertig = this.erledigt(), gepackt = this.erledigt("eingepackt"), k = (s, n = 60) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
+    const ab = (p) => (p.uid ? p.fertig : (p.q ? gepackt : fertig).has(p.k)), z = (d) => `${kurz(d)} ${uhr(d)}`;
+    const listen = (g) => g.map((x) => { const o = x.p.filter((p) => !ab(p) && !p.uid && !p.frei), n = x.p.filter((p) => ab(p) && !p.uid).length; return `- ${x.n}: ${n} abgehakt${o.length ? `, offen: ${o.map((p) => k(p.t, 45)).join("; ")}` : ""}`; });
+    const pl = this.plan().map((x) => `${x.ort}${x.haupt ? " (Reiseziel)" : ""} ${x.an || "?"} bis ${x.ab || "?"}${x.notiz ? ` (${k(x.notiz, 50)})` : ""}`);
+    const g = this.n(this.e("heizung"), 18), s = this.sparen(g), c = this.c.ersparnis || {}, strom = (this.heiz?.[c.strom] || []).filter((x) => x.change != null).map((x) => `${kurz(new Date(x.start))} ${zahl(x.change, 1)}`);
+    const bat = (this.c.batterien || []).map((b) => this.prognose(b, r)).filter((x) => x.weg || x.knapp).map((x) => `${x.b.name} ${x.weg ? "meldet sich nicht" : zahl(x.jetzt) + " %"}`);
+    const eigene = (this.eigene || []).map((y) => `${k(y.t)} [${y.g === "vergessen" ? "hat gefehlt" : y.g}, ${y.diesmal ? "nur diese Reise" : "jede Reise"}, ${y.fertig ? "abgehakt" : "offen"}${y.war ? ", bisher " + y.war : ""}]`);
+    const teile = [
+      `Stand: ${z(new Date())}. Abfahrt ${z(a)}, Rückkehr ${z(r)}. Ziel: ${this.text("ziel") || "offen"}. Länder: ${this.text("laender") || "keine"}. Fahrzeug: ${this.text("fahrzeug") || "offen"}.`,
+      pl.length ? `Reiseplan: ${pl.join("; ")}` : "",
+      `Eigene Punkte: ${eigene.join("; ") || "keine"}`,
+      ablauf ? `Im Haus passiert: ${ablauf}` : "",
+      `Heizung: Raum-Soll im Urlaub ${zahl(g, 1)} °C${s ? `, geschätzte Ersparnis ${zahl(s.euro)} €` : ""}. Heizstrom je Tag in kWh: ${strom.join(", ") || "unbekannt"}`,
+      `Batterien knapp: ${bat.join("; ") || "keine"}`,
+      `Checkliste vor der Abfahrt:\n${listen(this.gruppen(a, r)).join("\n")}`,
+      `Packliste:\n${listen(this.packen(a, r)).join("\n")}`];
+    return k(teile.filter(Boolean).join("\n"), 3800);
+  }
+  /* Was im Haus während der Reise geschaltet hat – aus dem Verlauf von Home Assistant */
+  async ablauf(a, r) {
+    if (new Date() < a) return "";
+    const ids = [["heizung_abgesenkt", "Absenkung"], ["aufschliessen", "Aufschließen-Schalter"], ["schloss", "Haustür"], ["garagentor", "Garagentor"]].map(([k, n]) => [this.e(k), n]).concat((this.c.fenster || []).map((f) => [f.entity, `Fenster ${f.name}`])).filter(([id]) => this.st(id));
+    try {
+      const v = await this._h.callWS({ type: "history/history_during_period", start_time: a.toISOString(), end_time: new Date(Math.min(Date.now(), +r + 6 * STD)).toISOString(), entity_ids: ids.map(([id]) => id), minimal_response: true, no_attributes: true });
+      return ids.map(([id, n]) => { const w = (v[id] || []).slice(1).filter((x) => !["unknown", "unavailable"].includes(x.s)); return w.length ? `${n} ${w.slice(0, 5).map((x) => { const d = new Date(1000 * (x.lc || x.lu)); return `${x.s} ${kurz(d)} ${uhr(d)}`; }).join(", ")}${w.length > 5 ? ` und ${w.length - 5} weitere` : ""}` : ""; }).filter(Boolean).join("; ").slice(0, 900) || "keine Änderungen";
+    } catch (e) { return "Verlauf nicht lesbar"; }
+  }
+  async auswerten() {
+    if (this._sendet) return;
+    const a = datum(this.z("abfahrt")), r = datum(this.z("rueckkehr")), vorbei = this.vorbei(a, r);
+    this._sendet = true; this._sendeFehler = ""; this.zeichnen();
+    try {
+      const e = this.eintrag(), format = "Schreib Vorschläge für die Packliste danach je in eine eigene Zeile, genau so: „NEU (Bereich): Punkt“ oder „WEG: Punkt“. WEG nur für eigene Punkte, wörtlich wie im Text. Höchstens 8 solche Zeilen, keine, wenn nichts nötig ist.";
+      const text = vorbei ? `Werte unsere ganze Reise für den nächsten Urlaub aus: Was hat gefehlt, was war überflüssig, hat im Haus alles geklappt (Heizung, Haustür, Fenster, Batterien) und was sollten wir beim nächsten Mal anders planen? ${format}`
+        : `Prüfe unsere Reiseplanung vor der Abfahrt: Was fehlt noch auf den Listen, passt der Reiseplan zeitlich, was ist am dringendsten? ${format}`;
+      const x = await this._h.callWS({ type: "call_service", domain: "pebs_assistent", service: "frage", return_response: true, service_data: { herkunft: QUELLE, schluessel: PebsWeitergeben.schluessel(e), titel: e.titel, kontext: this.kontext(a, r, await this.ablauf(a, r)), text, wann: "sofort", pfad: window.location.pathname.slice(0, 300) } });
+      if (!x?.response?.ok) throw new Error(x?.response?.fehler || "Keine Antwort vom peBs Assistenten.");
+      await PebsWeitergeben.fragenLaden(this, QUELLE, true);
+    } catch (e) { this._sendeFehler = "Übergeben hat nicht geklappt: " + (e?.message || e); }
+    this._sendet = false; this.zeichnen();
+  }
+  vorschlagUebernehmen(i) {
+    const x = this.vorschlaege()[i], id = this.e("eigene_punkte");
+    if (!x) return null;
+    const p = (this.eigene || []).find((y) => y.t.toLowerCase() === x.t.toLowerCase());
+    if (x.art === "WEG") return p && this.dienst("todo", "remove_item", { entity_id: id, item: [p.uid] });
+    if (p) return null;
+    const name = x.bereich.toLowerCase(), b = (this.c.packliste || []).find((y) => y.name.toLowerCase() === name || y.id === name);
+    return this.dienst("todo", "add_item", { entity_id: id, item: x.t, description: `Bereich: ${b?.id || "eigene"}\nGilt: jede Reise\nAngelegt: ${new Date().toLocaleDateString("de-DE")}, Vorschlag von Claude` });
   }
   heizungZeichnen(a, r) {
     const g = this.n(this.e("heizung"), 18), s = this.sparen(g), { k, e } = this.normal();
@@ -403,6 +519,11 @@ class PebsUrlaubsmodus extends HTMLElement {
     if (a === "aktualisieren") return this.aktualisieren(el);
     if (a === "hinzu") { this._np = { g: el.dataset.g, text: "", fokus: true }; return this.neuZeichnen(); }
     if (a === "hinzu-zu") { this._np = null; return this.neuZeichnen(); }
+    if (a === "etappe-neu") { this._et.push({ ort: "", an: "", ab: "", notiz: "" }); return this.etappenZeichnen(this._et.length - 1); }
+    if (a === "etappe-weg") { this._et.splice(+el.dataset.g, 1); return this.etappenZeichnen(); }
+    if (a === "etappe-hoch") { const i = +el.dataset.g; this._et.splice(i - 1, 0, ...this._et.splice(i, 1)); return this.etappenZeichnen(); }
+    if (a === "auswerten") return this.auswerten();
+    if (a === "vorschlag") return this.vorschlagUebernehmen(+el.dataset.g);
     if (a === "diesmal") return this.punktSpeichern(true);
     if (a === "entfernen") {
       const uid = el.dataset.g;
@@ -451,30 +572,72 @@ class PebsUrlaubsmodus extends HTMLElement {
     this._form = true; this._neu = neu;
     const b = new Date(Date.now() + 7 * TAG), f = (d, h) => { d.setHours(h, 0, 0, 0); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16); };
     const l = new Set(neu ? [] : this.text("laender").split(","));
-    const feld = (n, t, v, p) => `<label>${t}<span class="feld"><input name="${n}" value="${esc(v)}" placeholder="${esc(p)}" maxlength="250"><button type="button" data-leer="${n}" aria-label="${t} leeren">✕</button></span></label>`;
+    const haupt = (!neu && (this.stopps || []).find((x) => x.haupt)) || {};
+    this._et = neu ? [] : (this.stopps || []).filter((x) => !x.haupt).map(({ ort, an, ab, notiz }) => ({ ort, an, ab, notiz }));
+    // Früher standen die Zwischenziele als ein Text im Feld: beim ersten Ändern in einzelne Orte zerlegen
+    if (!neu && !this.stopps?.length) this._et = this.text("zwischenziele").split(/,(?![^(]*\))/).map((x) => x.trim()).filter(Boolean).map((ort) => ({ ort, an: "", ab: "", notiz: "" }));
+    const feld = (n, t, v, p) => `<label>${t}<span class="feld"><input name="${n}" data-pebs-x="aus" value="${esc(v)}" placeholder="${esc(p)}" maxlength="250"><button type="button" data-leer="${n}" aria-label="${t} leeren">✕</button></span></label>`;
     this.teile.form = null;
     this.setze("form", `<form class="karte"><h2>${neu ? "Urlaub planen" : "Reise ändern"}</h2><div class="zwei">
       <label>Abfahrt<input type="datetime-local" name="abfahrt" required value="${neu ? f(b, 10) : fuerFeld(this.z("abfahrt"))}"></label>
       <label>Rückkehr zu Hause<input type="datetime-local" name="rueckkehr" required value="${neu ? f(new Date(+b + 7 * TAG), 16) : fuerFeld(this.z("rueckkehr"))}"></label></div>
       ${feld("ziel", "Wohin fahrt ihr?", neu ? "" : this.text("ziel"), "z. B. Istrien, Kroatien")}
-      ${feld("zwischenziele", "Zwischenziele", neu ? "" : this.text("zwischenziele"), "z. B. Gardasee (1 Woche), Ljubljana")}
+      <div class="zeiten"><label>Ankunft am Ziel<input type="date" name="ziel_an" value="${haupt.an || ""}"></label><label>Weiterfahrt<input type="date" name="ziel_ab" value="${haupt.ab || ""}"></label></div>
+      <div><legend>Zwischenziele, auch auf der Rückfahrt</legend><div class="etappen"></div><button type="button" class="plus" data-a="etappe-neu">+ Zwischenziel</button></div>
       <label>Unterwegs mit<select name="fahrzeug">${(this.st(this.e("fahrzeug"))?.attributes.options || []).map((o) => `<option ${o === this.z("fahrzeug") ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>
       <fieldset><legend>Länder, auch zur Durchfahrt</legend>${Object.entries(LAENDER).filter(([x]) => x !== "DE").map(([x, y]) => `<button type="button" data-l="${x}" class="${l.has(x) ? "an" : ""}" aria-pressed="${l.has(x)}">${y[0]} ${y[1]}</button>`).join("")}</fieldset>
       <div class="fehler" role="alert"></div><div class="knoepfe"><button type="submit" class="haupt">${neu ? "Speichern und einschalten" : "Speichern"}</button><button type="button" data-a="abbrechen">Abbrechen</button></div></form>`);
+    this.etappenZeichnen();
     this.zeichnen();
     PebsPosition.zeigen(this.shadowRoot.querySelector("form.karte"));
+  }
+  etappenZeichnen(fokus) {
+    const el = this.shadowRoot.querySelector(".etappen"), e = (i, f, typ, v, p) => `<input type="${typ}" data-et="${i}" data-f="${f}" value="${esc(v)}" ${p ? `placeholder="${esc(p)}" maxlength="120"` : ""}>`;
+    el.innerHTML = this._et.map((x, i) => `<div class="etappe"><div class="kopfzeile"><span>${i + 1}. Zwischenziel</span>
+      <button type="button" data-a="etappe-hoch" data-g="${i}" aria-label="Nach oben" ${i ? "" : "disabled"}>↑</button><button type="button" data-a="etappe-weg" data-g="${i}" aria-label="Zwischenziel entfernen">✕</button></div>
+      <label>Ort${e(i, "ort", "text", x.ort, "z. B. Wien")}</label>
+      <div class="zeiten"><label>Ankunft${e(i, "an", "date", x.an)}</label><label>Weiterfahrt${e(i, "ab", "date", x.ab)}</label></div>
+      <label>Notiz${e(i, "notiz", "text", x.notiz, "z. B. Hotel, Adresse, was ihr vorhabt")}</label></div>`).join("");
+    if (fokus !== undefined) el.querySelector(`[data-et="${fokus}"]`)?.focus();
+  }
+  /* Prüft die Etappen; gibt den Fehlertext zurück oder "" */
+  etappenPruefen(liste, von, bis) {
+    for (const x of liste) {
+      const n = x.ort || "Das Reiseziel";
+      if (x.an && x.ab && x.ab < x.an) return `${n}: Die Weiterfahrt liegt vor der Ankunft.`;
+      for (const d of [x.an, x.ab]) if (d && (d < von || d > bis)) return `${n}: ${tagText(d)} liegt außerhalb der Reise.`;
+    }
+    return "";
+  }
+  async etappenSpeichern(liste) {
+    const id = this.e("etappen");
+    if (!this.st(id)) return;
+    const alt = (await this._h.callWS({ type: "todo/item/list", entity_id: id })).items || [];
+    // Erst die neuen anlegen, dann die alten löschen: Bricht es ab, geht nichts verloren
+    for (const x of liste) {
+      const d = [x.haupt && "Art: Reiseziel", x.ab && `Weiterfahrt: ${x.ab}`, x.notiz && `Notiz: ${x.notiz}`].filter(Boolean).join("\n");
+      await this.dienst("todo", "add_item", { entity_id: id, item: x.ort, ...(x.an ? { due_date: x.an } : {}), ...(d ? { description: d } : {}) });
+    }
+    if (alt.length) await this.dienst("todo", "remove_item", { entity_id: id, item: alt.map((x) => x.uid) });
   }
   async speichern() {
     const f = this.shadowRoot.querySelector("form.karte"), w = (n) => f.querySelector(`[name="${n}"]`).value.trim(), fehler = f.querySelector(".fehler"), knopf = f.querySelector('[type="submit"]');
     if (!(datum(w("rueckkehr")) > datum(w("abfahrt")))) { fehler.textContent = "Die Rückkehr muss nach der Abfahrt liegen."; return; }
     if (this._neu && datum(w("rueckkehr")) < new Date()) { fehler.textContent = "Die Rückkehr liegt in der Vergangenheit."; return; }
+    const etappen = this._et.map((x) => ({ ort: x.ort.trim(), an: x.an, ab: x.ab, notiz: x.notiz.trim() })).filter((x) => x.ort || x.an || x.ab || x.notiz);
+    if (etappen.some((x) => !x.ort)) { fehler.textContent = "Bei einem Zwischenziel fehlt der Ort."; return; }
+    const haupt = { ort: w("ziel"), an: w("ziel_an"), ab: w("ziel_ab"), notiz: "", haupt: true };
+    if (!haupt.ort && (haupt.an || haupt.ab)) { fehler.textContent = "Zum Datum fehlt das Reiseziel."; return; }
+    fehler.textContent = this.etappenPruefen([haupt, ...etappen], w("abfahrt").slice(0, 10), w("rueckkehr").slice(0, 10));
+    if (fehler.textContent) return;
     knopf.disabled = true; knopf.classList.add("laeuft"); knopf.textContent = "wird gespeichert …"; fehler.textContent = "";
     try {
       const l = [...f.querySelectorAll("[data-l].an")].map((x) => x.dataset.l).join(",");
       const zeit = (n) => w(n).replace("T", " ") + ":00";
       await Promise.all([
         this.dienst("input_text", "set_value", { entity_id: this.e("ziel"), value: w("ziel") }),
-        this.dienst("input_text", "set_value", { entity_id: this.e("zwischenziele"), value: w("zwischenziele") }),
+        this.dienst("input_text", "set_value", { entity_id: this.e("zwischenziele"), value: etappen.map((x) => x.ort).join(", ").slice(0, 250) }),
+        this.etappenSpeichern(haupt.an || haupt.ab ? [haupt, ...etappen] : etappen),
         this.dienst("input_text", "set_value", { entity_id: this.e("laender"), value: l }),
         this.dienst("input_select", "select_option", { entity_id: this.e("fahrzeug"), option: w("fahrzeug") }),
         this.dienst("input_datetime", "set_datetime", { entity_id: this.e("abfahrt"), datetime: zeit("abfahrt") }),
@@ -492,53 +655,6 @@ class PebsUrlaubsmodus extends HTMLElement {
     } catch (e) { fehler.textContent = "Speichern hat nicht geklappt: " + (e?.message || e); knopf.disabled = false; knopf.classList.remove("laeuft"); knopf.textContent = "Noch einmal versuchen"; }
   }
 }
-const CSS = `
-:host{display:block;color:var(--primary-text-color);user-select:text;-webkit-user-select:text}
-*{box-sizing:border-box}button,input,select{font:inherit;color:inherit}button{cursor:pointer}
-.alles{display:grid;gap:12px;font-size:15px;line-height:1.45}.alles>div:empty,.spalten>div>div:empty{display:none}
-.spalten{display:grid;gap:12px;align-items:start}.spalten>div{display:grid;gap:12px;min-width:0}
-@media(min-width:900px){.spalten{grid-template-columns:3fr 2fr}}
-.karte{background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:14px;padding:16px}
-h2{font-size:19px;line-height:1.25;margin:0;font-weight:650}h3{font-size:16px;margin:18px 0 4px;display:flex;align-items:center;gap:8px}
-summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;min-height:32px}summary::-webkit-details-marker{display:none}
-summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-left:auto;margin-right:4px;opacity:.6;flex:none}details[open]>summary::after{transform:rotate(225deg)}
-summary.klein{font-size:14px;color:var(--primary-color);display:inline-flex}
-p{margin:6px 0}.leise,.u{color:var(--secondary-text-color);font-size:14px}.gut{color:var(--success-color,#2e7d32)}
-.orange{background:#ef6c00;color:#fff;border-radius:99px;min-width:22px;padding:1px 7px;font-size:13px;font-weight:700;text-align:center}.fertig{color:var(--success-color,#2e7d32);font-size:14px}
-.leer{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--secondary-text-color);padding:4px}
-.haupt{background:var(--primary-color);color:var(--text-primary-color,#fff);border:0;border-radius:10px;padding:10px 16px;font-weight:600}
-.kopf{background:#0b4f6c;color:#fff;border-radius:18px;padding:22px 20px}.kopf.weg{background:#1b5e3b}
-.gross{font-size:clamp(27px,7.5vw,44px);line-height:1.1;font-weight:800;letter-spacing:-.01em}
-.ziel{font-size:clamp(20px,5.4vw,28px);font-weight:700;line-height:1.25;margin-top:10px}.weg-zeile{font-size:16px;margin-top:4px;opacity:.92}
-.daten{display:flex;flex-wrap:wrap;gap:10px 28px;margin-top:16px}.daten div{display:grid}.daten small{font-size:13px;opacity:.85}.daten b{font-size:22px;line-height:1.2}
-.knoepfe{display:flex;flex-wrap:wrap;gap:10px;margin-top:16px}.geist{background:rgba(255,255,255,.16);border:0;color:#fff;border-radius:10px;padding:9px 14px;font-size:15px}
-.balken{height:8px;border-radius:9px;background:var(--divider-color);overflow:hidden;margin-top:10px}.balken i{display:block;height:100%;background:var(--success-color,#2e7d32)}
-.punkt{display:grid;grid-template-columns:44px 1fr;padding:4px 0}.punkt+.punkt{border-top:1px solid var(--divider-color)}
-.punkt>div{padding:9px 0;min-width:0}.punkt>button{background:none;border:0;width:44px;height:44px;padding:0;display:grid;place-items:center start}
-.punkt>button i{width:25px;height:25px;border:2px solid var(--secondary-text-color);border-radius:50%;display:block}
-.ab>button i{background:var(--success-color,#2e7d32);border-color:var(--success-color,#2e7d32);position:relative}.ab>button i::after{content:"";position:absolute;left:7px;top:3px;width:6px;height:11px;border:solid #fff;border-width:0 2.5px 2.5px 0;transform:rotate(45deg)}
-.t{cursor:pointer;font-weight:500}.ab .t{color:var(--secondary-text-color);text-decoration:line-through;font-weight:400}.t em{font-style:normal;font-size:13px;font-weight:400;color:var(--secondary-text-color)}
-.live{font-size:14px;padding-left:16px;position:relative}.live::before{content:"";position:absolute;left:0;top:.45em;width:9px;height:9px;border-radius:50%;background:currentColor}
-.live.gut{color:var(--success-color,#2e7d32)}.live.rot{color:var(--error-color,#c62828)}.live.gelb{color:var(--warning-color,#b26a00)}
-ul{margin:4px 0;padding-left:18px;font-size:14px;color:var(--secondary-text-color)}a{color:var(--primary-color);font-size:14px}
-table{width:100%;border-collapse:collapse;font-size:14px}th,td{text-align:right;padding:5px 4px;border-bottom:1px solid var(--divider-color)}th:first-child,td:first-child{text-align:left}th{font-weight:500;color:var(--secondary-text-color)}.knapp td{color:var(--error-color,#c62828);font-weight:600}
-.regler{display:flex;align-items:center;justify-content:center;gap:22px;margin:12px 0 4px}.regler b{font-size:34px;min-width:120px;text-align:center}.regler button{width:46px;height:46px;border-radius:50%;border:1px solid var(--divider-color);background:var(--secondary-background-color);font-size:24px;line-height:1}.regler button:disabled{opacity:.35}
-.spar{text-align:center;font-size:17px}.spar span{color:var(--secondary-text-color);font-size:14px}
-.wahl{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:12px 0}.wahl button{border:1px solid var(--divider-color);background:none;border-radius:10px;padding:8px 4px;display:grid}.wahl small{color:var(--secondary-text-color)}.wahl .an{border-color:var(--primary-color);box-shadow:inset 0 0 0 1px var(--primary-color);font-weight:700}
-.zeit{list-style:none;padding:0;margin:10px 0}.zeit li{display:grid;grid-template-columns:78px 1fr;gap:10px;padding:8px 0;border-top:1px solid var(--divider-color)}.zeit time{font-size:14px;color:var(--secondary-text-color)}.zeit .war time::after{content:" ✓";color:var(--success-color,#2e7d32)}
-.schalter{margin-left:auto;width:48px;height:28px;border-radius:99px;border:0;background:var(--disabled-text-color,#9e9e9e);padding:3px;flex:none}.schalter i{display:block;width:22px;height:22px;border-radius:50%;background:#fff}.schalter.an{background:var(--primary-color)}.schalter.an i{margin-left:20px}
-form{display:grid;gap:14px}form label{display:grid;gap:5px;font-size:14px;color:var(--secondary-text-color)}form input,form select{width:100%;padding:11px;border-radius:10px;border:1px solid var(--divider-color);background:var(--secondary-background-color);color:var(--primary-text-color);font-size:16px;min-width:0}
-.zwei{display:grid;gap:12px}@media(min-width:560px){.zwei{grid-template-columns:1fr 1fr}}.feld{position:relative;display:block}.feld input{padding-right:42px}.feld button{position:absolute;right:0;top:0;height:100%;width:42px;border:0;background:none}
-fieldset{border:0;padding:0;margin:0;display:flex;flex-wrap:wrap;gap:8px}legend{font-size:14px;color:var(--secondary-text-color);margin-bottom:6px}fieldset button,form .knoepfe button:not(.haupt){border:1px solid var(--divider-color);background:none;border-radius:99px;padding:8px 12px}fieldset .an{background:var(--primary-color);color:var(--text-primary-color,#fff);border-color:transparent}
-form .knoepfe{margin:0}.fehler{color:var(--error-color,#c62828)}.fehler:empty{display:none}.laeuft{animation:blink 1s infinite alternate}@keyframes blink{to{opacity:.45}}.gespeichert{color:var(--success-color,#2e7d32);font-weight:600;padding:4px}
-.stand{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;margin-top:12px}.stand button{display:inline-flex;align-items:center;gap:6px;min-height:44px}.stand small{font-size:14px;opacity:.92}.stand ha-icon{--mdc-icon-size:20px}
-.stand .pebs-ak-grund{color:#fff;font-size:14px}
-.plus{border:1px dashed var(--divider-color);background:none;color:var(--primary-color);border-radius:10px;padding:8px 14px;min-height:44px;margin-top:6px}
-.neu{gap:10px;padding:10px;margin-top:6px;border-radius:12px;background:var(--secondary-background-color)}.neu input{background:var(--card-background-color)}.neu .knoepfe button{min-height:44px}
-.eigen{grid-template-columns:44px 1fr auto}.punkt>button.weg-knopf{width:auto;min-width:44px;place-items:center;padding:0 8px;color:var(--secondary-text-color)}.punkt>button.weg-knopf.sicher{color:var(--error-color,#c62828);font-weight:600}
-.t{overflow-wrap:anywhere}
-button:focus-visible,summary:focus-visible,input:focus-visible,select:focus-visible,a:focus-visible{outline:3px solid var(--primary-color);outline-offset:2px}@media(prefers-reduced-motion:reduce){.laeuft{animation:none}}
-`;
 if (!customElements.get("pebs-urlaubsmodus")) customElements.define("pebs-urlaubsmodus", PebsUrlaubsmodus);
 window.customCards = window.customCards || [];
 window.customCards.push({ type: "pebs-urlaubsmodus", name: "peBs Urlaubsmodus", description: "Urlaub planen: Checkliste, Automatik, Heizung mit Ersparnis" });
