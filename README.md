@@ -2,13 +2,16 @@
 
 Urlaub in Home Assistant planen: Abfahrt, Rückkehr und Ziel eintragen, Checkliste abhaken, den Rest regelt das Haus.
 
-> **Stand:** Noch keine installierbare Integration. Bisher liegt hier nur die Karte `custom:pebs-urlaubsmodus` (1.0.0).
+> **Stand:** Noch keine installierbare Integration. Bisher liegt hier nur die Karte `custom:pebs-urlaubsmodus` (1.1.0, zwei Dateien).
 > Sie braucht Helfer und Automationen, die noch nicht im Repo sind.
 
 ## Was die Karte zeigt
 
 - Abfahrt, Rückkehr, Ziel, Zwischenziele und Länder
 - Checkliste: Haus, Müll, Aquarium, Reise (Vignette und Maut je Land), Batterien, Termine und Lieferungen
+- Packliste mit frei wählbaren Bereichen, Mengen passend zur Reisedauer
+- Eigene Punkte in jedem Bereich, für jede Reise oder nur für diese
+- Aktualisieren-Knopf mit Zeitpunkt der letzten Prüfung
 - Heizung im Urlaub mit geschätzter Ersparnis
 - Was während des Urlaubs automatisch passiert, als reine Info
 - Kurze Liste für die Rückkehr
