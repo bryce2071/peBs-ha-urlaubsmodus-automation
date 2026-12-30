@@ -12,7 +12,7 @@ import { PebsWeitergeben } from "./peBs-urlaubsmodus-weitergeben.js?v=1.2.0";
 import { losTeil } from "./peBs-urlaubsmodus-los.js?v=1.4.0";
 import { aendernTeil } from "./peBs-urlaubsmodus-aendern.js?v=1.4.0";
 import { CSS } from "./peBs-urlaubsmodus-stil.js?v=1.4.0";
-const VERSION = "1.4.0";
+const VERSION = "1.4.1";
 const QUELLE = "peBs Urlaubsmodus";
 const ADAC = "https://www.adac.de/reise-freizeit/ratgeber/reisetipps/maut-europa/";
 const LAENDER = {
@@ -364,6 +364,7 @@ class PebsUrlaubsmodus extends HTMLElement {
       <p><b>Länder:</b> Auch Länder antippen, durch die ihr nur durchfahrt. Daraus entstehen die Punkte zu Vignette und Maut.</p>
       <p><b>Ersparnis:</b> geschätzt aus dem Heizstrom und der Außentemperatur der letzten 14 Tage und eurem Strompreis. Wird es viel kälter oder wärmer, stimmt sie nur grob.</p>
       <p><b>Ende:</b> sobald das Handy wieder 5 Minuten zu Hause ist (frühestens 12 Stunden nach der Abfahrt) oder mit „Wir sind wieder da“.</p>
+      <p><b>Auswahl „Unterwegs mit“ von A bis Z (neu in 1.4.1):</b> Die Fahrzeuge stehen alphabetisch in der Liste, egal in welcher Reihenfolge sie im Helfer angelegt sind.</p>
       <p class="leise">peBs Urlaubsmodus ${VERSION}</p></details>`);
   }
   planHtml(a, r, jetzt) {
@@ -599,7 +600,7 @@ class PebsUrlaubsmodus extends HTMLElement {
       ${feld("ziel", "Wohin fahrt ihr?", neu ? "" : this.text("ziel"), "z. B. Istrien, Kroatien")}
       <div class="zeiten"><label>Ankunft am Ziel<input type="date" name="ziel_an" value="${haupt.an || ""}"></label><label>Weiterfahrt<input type="date" name="ziel_ab" value="${haupt.ab || ""}"></label></div>
       <div><legend>Zwischenziele, auch auf der Rückfahrt</legend><div class="etappen"></div><button type="button" class="plus" data-a="etappe-neu">+ Zwischenziel</button></div>
-      <label>Unterwegs mit<select name="fahrzeug">${(this.st(this.e("fahrzeug"))?.attributes.options || []).map((o) => `<option ${o === this.z("fahrzeug") ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>
+      <label>Unterwegs mit<select name="fahrzeug">${(this.st(this.e("fahrzeug"))?.attributes.options || []).slice().sort((x, y) => String(x).localeCompare(String(y), "de", { sensitivity: "base", numeric: true })).map((o) => `<option ${o === this.z("fahrzeug") ? "selected" : ""}>${esc(o)}</option>`).join("")}</select></label>
       <fieldset><legend>Länder, auch zur Durchfahrt</legend>${Object.entries(LAENDER).filter(([x]) => x !== "DE").map(([x, y]) => `<button type="button" data-l="${x}" class="${l.has(x) ? "an" : ""}" aria-pressed="${l.has(x)}">${y[0]} ${y[1]}</button>`).join("")}</fieldset>
       <div class="fehler" role="alert"></div><div class="knoepfe"><button type="submit" class="haupt">${neu ? "Speichern und einschalten" : "Speichern"}</button><button type="button" data-a="abbrechen">Abbrechen</button></div></form>`);
     this.etappenZeichnen();

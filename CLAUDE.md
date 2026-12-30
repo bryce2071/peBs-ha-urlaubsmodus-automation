@@ -94,3 +94,10 @@
 ## Veröffentlichung: Lizenz, Haftungsausschluss, keine echten Daten
 
 Das Repo ist öffentlich. Keine Namen, Orte, Termine, Kalender- oder Entitätskennungen des Nutzers ablegen.
+
+## Ab 1.4.1 (30.12.2026)
+
+- Auswahl „Unterwegs mit“ (`select name="fahrzeug"`, Optionen des input_select) ist von A bis Z sortiert – Regel für alle
+  peBs-Karten. Die Karte hat sonst keine Namenslisten, deshalb ohne den Baustein `PebsAz`; neue Namenslisten ebenso
+  sortieren (deutsch, Groß/klein egal, Zahlen nach Wert). Nur `peBs-urlaubsmodus.js` und `?v=` der Dashboard-Ressource
+  geändert.
