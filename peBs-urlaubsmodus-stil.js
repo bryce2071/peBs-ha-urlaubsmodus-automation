@@ -8,8 +8,7 @@ export const CSS = `
 .karte{background:var(--ha-card-background,var(--card-background-color));border:1px solid var(--divider-color);border-radius:14px;padding:16px}
 h2{font-size:19px;line-height:1.25;margin:0;font-weight:650}h3{font-size:16px;margin:18px 0 4px;display:flex;align-items:center;gap:8px}
 summary{cursor:pointer;list-style:none;display:flex;align-items:center;gap:10px;min-height:32px}summary::-webkit-details-marker{display:none}
-summary::after{content:"";width:8px;height:8px;border:solid currentColor;border-width:0 2px 2px 0;transform:rotate(45deg);margin-left:auto;margin-right:4px;opacity:.6;flex:none}details[open]>summary::after{transform:rotate(225deg)}
-summary.klein{font-size:14px;color:var(--primary-color);display:inline-flex}
+summary.klein{font-size:14px;color:var(--primary-color)}
 p{margin:6px 0}.leise,.u{color:var(--secondary-text-color);font-size:14px}.gut{color:var(--success-color,#2e7d32)}
 .orange{background:#ef6c00;color:#fff;border-radius:99px;min-width:22px;padding:1px 7px;font-size:13px;font-weight:700;text-align:center}.fertig{color:var(--success-color,#2e7d32);font-size:14px}
 .leer{display:flex;align-items:center;justify-content:space-between;gap:12px;color:var(--secondary-text-color);padding:4px}

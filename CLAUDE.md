@@ -10,6 +10,7 @@
 | Stile | `peBs-urlaubsmodus-stil.js` |
 | Baustein „Weitergeben“ (Claude fragen, Antworten, Teilen) | `peBs-urlaubsmodus-weitergeben.js` |
 | Gemeinsame peBs-Bausteine (Position halten, Aktualisieren-Knopf, ✕ zum Leeren, `pebsStand`) | `peBs-urlaubsmodus-bausteine.js` |
+| Gemeinsame peBs-Bausteine `PebsKlappen`, `PebsLeiste` (ab 1.5.0) | `peBs-urlaubsmodus-leiste.js` |
 
 ## Stand
 
@@ -101,3 +102,19 @@ Das Repo ist öffentlich. Keine Namen, Orte, Termine, Kalender- oder Entitätske
   peBs-Karten. Die Karte hat sonst keine Namenslisten, deshalb ohne den Baustein `PebsAz`; neue Namenslisten ebenso
   sortieren (deutsch, Groß/klein egal, Zahlen nach Wert). Nur `peBs-urlaubsmodus.js` und `?v=` der Dashboard-Ressource
   geändert.
+
+## Ab 1.5.0 (1.1.2027): Fragezeichen über der Karte
+
+- Regel des Nutzers für alle peBs-Karten (30.12.2026): Erklärungen nur hinter einem Fragezeichen rechts über der Karte.
+- `PebsKlappen` und `PebsLeiste` (unverändert aus peBs Familienaufgaben 1.25.0) stehen in der neuen Datei
+  `peBs-urlaubsmodus-leiste.js` (import mit `?v=1.5.0`). `PebsKlappen.anbinden(r)` in `bauen()`; der eigene Pfeil an
+  `summary` im Stil ist weg (Stil `?v=1.5.0`).
+- Den Kasten „So funktioniert's“ (`data-t="hilfe"`) gibt es nicht mehr. `zeichnen()` ruft am Ende `plZeichnen()`:
+  „Zu dieser Karte“ = `hilfeKarte()`, „Allgemein“ = `hilfeAllgemein()`. Beide liefern Absätze `<p><b>Titel:</b> Text</p>`,
+  `hilfeZeilen` macht daraus je eine aufklappbare Zeile (Schlüssel `hk0…`/`ha0…` in `this.auf`). Neue Erklärungen als
+  solchen Absatz in `hilfeKarte()` ergänzen.
+- Version in der Kopfzeile der Erklärungen (`pebsVersion`). Eigene Einstellungen hat die Karte nicht;
+  `pebsEinstellungenPlatz()` für die Schalter von „peBs Menü-Zahlen“.
+- „Was ist das und wozu?“ an einzelnen Punkten bleibt am Punkt.
+- Geprüft am 1.1.2027 im Test-Browser (echtes Chrome, erfundene Reise, 420 px): Zeile, beide Abschnitte, Aufgeklapptes
+  bleibt nach dem Neuzeichnen offen. Nicht geprüft: echtes Home Assistant.

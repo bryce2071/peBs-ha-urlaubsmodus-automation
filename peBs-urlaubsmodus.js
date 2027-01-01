@@ -8,11 +8,12 @@
  * Geänderte und gelöschte feste Punkte liegen in einer dritten To-do-Liste (peBs-urlaubsmodus-aendern.js).
  */
 import { PebsPosition, PebsAktualisieren, PebsLeeren, pebsStand } from "./peBs-urlaubsmodus-bausteine.js?v=1.2.0";
+import { PebsKlappen, PebsLeiste } from "./peBs-urlaubsmodus-leiste.js?v=1.5.0";
 import { PebsWeitergeben } from "./peBs-urlaubsmodus-weitergeben.js?v=1.2.0";
 import { losTeil } from "./peBs-urlaubsmodus-los.js?v=1.4.0";
 import { aendernTeil } from "./peBs-urlaubsmodus-aendern.js?v=1.4.0";
-import { CSS } from "./peBs-urlaubsmodus-stil.js?v=1.4.0";
-const VERSION = "1.4.1";
+import { CSS } from "./peBs-urlaubsmodus-stil.js?v=1.5.0";
+const VERSION = "1.5.0";
 const QUELLE = "peBs Urlaubsmodus";
 const ADAC = "https://www.adac.de/reise-freizeit/ratgeber/reisetipps/maut-europa/";
 const LAENDER = {
@@ -116,9 +117,9 @@ class PebsUrlaubsmodus extends HTMLElement {
     this.shadowRoot.innerHTML = `<style>${CSS}</style><div class="alles">
       <div data-t="kopf"></div><div data-t="los"></div><div data-t="form"></div><div data-t="nachher"></div>
       <div class="spalten"><div><div data-t="liste"></div><div data-t="pack"></div><div data-t="auswertung"></div></div>
-      <div><div data-t="heizung"></div><div data-t="info"></div><div data-t="hilfe"></div></div></div></div>`;
+      <div><div data-t="heizung"></div><div data-t="info"></div></div></div></div>`;
     const r = this.shadowRoot;
-    PebsPosition.anbinden(r); PebsAktualisieren.anbinden(r); PebsLeeren.anbinden(r);
+    PebsPosition.anbinden(r); PebsAktualisieren.anbinden(r); PebsLeeren.anbinden(r); PebsKlappen.anbinden(r);
     r.addEventListener("input", (ev) => {
       const { et, f } = ev.target.dataset || {};
       if (et !== undefined && this._et?.[et]) this._et[et][f] = ev.target.value; if (ev.target.name === "punkt" && this._np) this._np.text = ev.target.value;
@@ -348,7 +349,24 @@ class PebsUrlaubsmodus extends HTMLElement {
     this.setze("nachher", nachher ? `<div class="karte"><h2>Nach der Rückkehr</h2>${this.anpassen([
       { k: "rw", t: "Heißes Wasser an jeder Dusche und jedem Hahn ein paar Minuten laufen lassen", u: "Vor dem ersten Duschen, bei offenem Fenster. Das Wasser stand tagelang in den Leitungen." },
       { k: "rt", t: "Mülltonnen reinstellen" }, { k: "rb", t: "Briefkasten leeren, Pakete bei den Nachbarn holen" }, { k: "ra", t: "Aquarium ansehen" }, ...(this.eigene || []).filter((y) => y.g === "nachher").map((y) => this.eigen(y))]).map((p) => this.punkt(p, ab(p))).join("")}${this.hinzu("nachher")}</div>` : "");
-    this.setze("hilfe", `<details class="karte" data-auf="hilfe" ${this.auf.has("hilfe") ? "open" : ""}><summary><h2>So funktioniert's</h2></summary>
+    this.plZeichnen();
+  }
+  /* Fragezeichen über der Karte (ab 1.5.0, Baustein PebsLeiste): Die Erklärungen stehen nicht mehr unten in der Karte. */
+  hilfeZeilen(html, vor) {
+    let n = 0;
+    return html.replace(/<p><b>([^<]*?):<\/b> ?([\s\S]*?)<\/p>/g, (_, t, x) => { const key = vor + n++; return `<details class="pebs-hilfe" data-auf="${key}" ${this.auf.has(key) ? "open" : ""}><summary>${t}</summary><p>${x}</p></details>`; });
+  }
+  plZeichnen() {
+    PebsLeiste.zeichnen(this, { schonen: true, hilfe: () => [["Zu dieser Karte", this.hilfeZeilen(this.hilfeKarte(), "hk")], ["Allgemein", this.hilfeZeilen(this.hilfeAllgemein(), "ha")]] });
+  }
+  pebsEinstellungenPlatz() { return PebsLeiste.platz(this); }
+  get pebsVersion() { return VERSION; }
+  hilfeAllgemein() {
+    return `<p><b>Fragezeichen über der Karte (neu in 1.5):</b> Alle Erklärungen stehen hinter dem Fragezeichen rechts über der Karte, grün umrandet. Die Kopfzeile oder die Zeile unten schließt sie wieder. Das Zahnrad daneben zeigt die Schalter „Im Menü mitzählen“. Die Versionsnummer steht rechts in der Kopfzeile.</p>
+      <p><b>Auf- und Zuklappen (neu in 1.5):</b> Jede aufklappbare Zeile zeigt rechts einen Doppelpfeil und reagiert auf ganzer Breite. Ist sie offen, steht an ihrem Ende die Zeile „Zuklappen“.</p>`;
+  }
+  hilfeKarte() {
+    return `
       <p><b>Planen:</b> Zeiten, Ziel, Zwischenziele und Länder eintragen und speichern. Alles startet von selbst und lässt sich unterwegs ändern. Checkliste, Batterien und Ersparnis werden dann neu gerechnet.</p>
       <p><b>Abhaken:</b> gilt auf allen Geräten. Beim nächsten Urlaub ist alles wieder offen.</p>
       <p><b>Wir fahren jetzt los (neu in 1.3):</b> Der grüne Knopf prüft Fenster, Garagentor und Haustür und hakt ab, was die Sensoren sicher bestätigen. Stimmt etwas nicht, steht dort „Stopp“ und was noch zu tun ist, auch wenn es schon abgehakt war. Antwortet ein Fenstersensor nicht (Batterie leer), zählt der Rest trotzdem: „Alle bis auf …“, mit den Namen der Fenster, die nicht geprüft werden konnten. Schwache Batterien stehen nur als Hinweis da und halten euch nicht auf. Darunter steht alles, was auf Checkliste und Packliste noch offen ist. Die Prüfung läuft weiter mit, solange sie offen ist. „Losfahren“ startet den Urlaubsmodus sofort, falls die Abfahrt erst später geplant war. Zurück geht es über „Reise ändern“.</p>
@@ -365,7 +383,7 @@ class PebsUrlaubsmodus extends HTMLElement {
       <p><b>Ersparnis:</b> geschätzt aus dem Heizstrom und der Außentemperatur der letzten 14 Tage und eurem Strompreis. Wird es viel kälter oder wärmer, stimmt sie nur grob.</p>
       <p><b>Ende:</b> sobald das Handy wieder 5 Minuten zu Hause ist (frühestens 12 Stunden nach der Abfahrt) oder mit „Wir sind wieder da“.</p>
       <p><b>Auswahl „Unterwegs mit“ von A bis Z (neu in 1.4.1):</b> Die Fahrzeuge stehen alphabetisch in der Liste, egal in welcher Reihenfolge sie im Helfer angelegt sind.</p>
-      <p class="leise">peBs Urlaubsmodus ${VERSION}</p></details>`);
+`;
   }
   planHtml(a, r, jetzt) {
     const p = this.plan();
