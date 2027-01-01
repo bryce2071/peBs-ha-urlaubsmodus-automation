@@ -122,7 +122,7 @@ Das Repo ist öffentlich. Keine Namen, Orte, Termine, Kalender- oder Entitätske
 ## Ab 1.6.0: Felder im Karten-Editor
 
 - Wunsch des Nutzers (1.1.2027): alles im gewohnten Editor von Home Assistant in Feldern ändern, nie nur im Code.
-- Gemeinsamer Baustein `PebsFelder` in `getConfigForm()`. Jede neue Einstellung dort eintragen. Keine Listen in Listen.
+- Datei `peBs-urlaubsmodus-felder.js`: gemeinsamer Baustein `PebsFelder`, `urlaubFelder()` für `getConfigForm()`, `packAusFeldern`. Jede neue Einstellung dort eintragen. Keine Listen in Listen.
 - Die Packliste steht im Dashboard jetzt flach: `packbereiche` (`name`, `icon`, `id`) und `packpunkte` (`t`, `bereich` = Name des
   Bereichs, `u`, `frei`, `monate` als Text, `vorlauf`, `live_entity`/`live_attribut`/`live_nur`, `k`). `packAusFeldern` baut daraus
   `packliste`; die alte Schreibweise gilt weiter. Punkte ohne `k` bekommen ihr Kürzel aus dem Text.
